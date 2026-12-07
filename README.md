@@ -27,6 +27,11 @@ Phase 3, Schritt 1 (Grundriss-Foto):
 - Maßstab über zwei Punkte und eine bekannte Länge setzen, Bild verschieben, Deckkraft, ein-/ausblenden
 - Darauf Wände und Räume nachzeichnen
 
+Phase 3, Schritt 2 (Raumfoto):
+
+- Raum aus einem normalen Foto vermessen: vier Bodenecken antippen, eine Kante eingeben; die zweite wird aus der Perspektive geschätzt (oder exakt eingegeben)
+- Raum mit vier Wänden wird neben den Grundriss gelegt
+
 ## Bedienung
 
 | Aktion | Mac |
