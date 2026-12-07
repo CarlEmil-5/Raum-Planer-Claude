@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { footprint, furnitureParts } from '../../core/catalog'
-import { addOpening, addRoom, addWall, clampOpening, moveVertex, moveVertexInFloor, updateFurniture, updateOpening } from '../../core/commands'
+import { addOpening, addRoom, addWall, calibrateUnderlay, clampOpening, moveVertex, moveVertexInFloor, updateFurniture, updateOpening, updateUnderlay } from '../../core/commands'
 import {
   bounds,
   centroid,
@@ -17,6 +17,7 @@ import {
   snapToPoints,
 } from '../../core/geometry'
 import { DEFAULTS, type Floor, type Furniture, type Opening, type Vec2, type Wall } from '../../core/model'
+import { useAssetUrl } from '../../app/assets'
 import { useStore, type Selection } from '../../app/store'
 
 /** Rasterweite für das Einrasten in m (5 cm) */
@@ -43,6 +44,7 @@ type Drag =
   | { type: 'furniture'; id: string; start: Vec2; orig: Vec2; to: Vec2 }
   | { type: 'vertex'; from: Vec2; to: Vec2 }
   | { type: 'opening'; id: string; offset: number }
+  | { type: 'underlay'; start: Vec2; orig: Vec2; to: Vec2 }
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s))
 
@@ -54,7 +56,9 @@ function wallFrame(w: Wall) {
 
 /** Passt die Ansicht so ein, dass der ganze Grundriss sichtbar ist. */
 function fitView(floor: Floor, w: number, h: number): View {
-  const b = bounds([...floor.walls.flatMap((x) => [x.a, x.b]), ...floor.rooms.flatMap((r) => r.polygon), ...floor.furniture.map((f) => f.position)])
+  const u = floor.underlay?.visible ? floor.underlay : undefined
+  const img = u ? [u.origin, { x: u.origin.x + u.width * u.metersPerPx, y: u.origin.y + u.height * u.metersPerPx }] : []
+  const b = bounds([...floor.walls.flatMap((x) => [x.a, x.b]), ...floor.rooms.flatMap((r) => r.polygon), ...floor.furniture.map((f) => f.position), ...img])
   if (!b) return { scale: 60, ox: 80, oy: 80 }
   const pad = Math.max(16, Math.min(60, Math.min(w, h) * 0.08))
   const bw = Math.max(1, b.max.x - b.min.x)
@@ -68,6 +72,9 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   const selection = useStore((s) => s.selection)
   const select = useStore((s) => s.select)
   const dispatch = useStore((s) => s.dispatch)
+  const setTool = useStore((s) => s.setTool)
+  const underlayUrl = useAssetUrl(floor.underlay?.assetId)
+  const [calibCm, setCalibCm] = useState('')
 
   const svgRef = useRef<SVGSVGElement>(null)
   const [size, setSize] = useState({ w: 800, h: 600 })
@@ -123,6 +130,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     if (!drag) return floor
     if (drag.type === 'furniture') return { ...floor, furniture: floor.furniture.map((f) => (f.id === drag.id ? { ...f, position: drag.to } : f)) }
     if (drag.type === 'vertex') return moveVertexInFloor(floor, drag.from, drag.to)
+    if (drag.type === 'underlay' && floor.underlay) return { ...floor, underlay: { ...floor.underlay, origin: drag.to } }
     if (drag.type === 'opening') {
       return {
         ...floor,
@@ -223,6 +231,10 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       select({ kind: 'opening', id })
       return
     }
+    if (tool === 'calibrate') {
+      if (draft.length < 2) setDraft([...draft, snapToPoints(raw, snapPoints, SNAP_PX / view.scale) ?? raw])
+      return
+    }
     const p = snap(raw, alt)
     if (tool === 'wall') {
       const last = draft.at(-1)
@@ -287,10 +299,16 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       return
     }
 
+    if (tool === 'underlay') {
+      if (floor.underlay) setDrag({ type: 'underlay', start: raw, orig: floor.underlay.origin, to: floor.underlay.origin })
+      else startPan(e)
+      return
+    }
+
     // Zeichenwerkzeuge: Maus sofort, Touch erst beim Loslassen (damit Zoomen mit zwei Fingern nichts zeichnet)
     if (e.pointerType === 'touch') {
       pendingTap.current = { id: e.pointerId, x: e.clientX, y: e.clientY, alt: false }
-      setCursor(tool === 'door' || tool === 'window' ? raw : snap(raw, false))
+      setCursor(tool === 'wall' || tool === 'room' ? snap(raw, false) : raw)
       return
     }
     primaryAction(e.clientX, e.clientY, e.altKey)
@@ -330,6 +348,8 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       } else if (drag.type === 'vertex') {
         const hit = snapToPoints(raw, snapPoints.filter((p) => !samePoint(p, drag.from)), SNAP_PX / view.scale)
         setDrag({ ...drag, to: hit ?? snapToGrid(raw, e.altKey ? 0.01 : GRID_SNAP) })
+      } else if (drag.type === 'underlay') {
+        setDrag({ ...drag, to: { x: drag.orig.x + raw.x - drag.start.x, y: drag.orig.y + raw.y - drag.start.y } })
       } else if (drag.type === 'opening') {
         const o = floor.openings.find((x) => x.id === drag.id)
         const w = o && floor.walls.find((x) => x.id === o.wallId)
@@ -337,7 +357,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       }
       return
     }
-    setCursor(tool === 'select' || tool === 'furniture' || tool === 'door' || tool === 'window' ? raw : snap(raw, e.altKey))
+    setCursor(tool === 'wall' || tool === 'room' ? snap(raw, e.altKey) : raw)
   }
 
   const onPointerUp = (e: React.PointerEvent) => {
@@ -355,6 +375,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     if (!drag) return
     if (drag.type === 'furniture' && !samePoint(drag.to, drag.orig)) dispatch(updateFurniture(floor.id, drag.id, { position: drag.to }))
     if (drag.type === 'vertex' && !samePoint(drag.from, drag.to)) dispatch(moveVertex(floor.id, drag.from, drag.to))
+    if (drag.type === 'underlay' && !samePoint(drag.to, drag.orig)) dispatch(updateUnderlay(floor.id, { origin: drag.to }))
     if (drag.type === 'opening') {
       const o = floor.openings.find((x) => x.id === drag.id)
       if (o && Math.abs(o.offset - drag.offset) > 1e-6) dispatch(updateOpening(floor.id, drag.id, { offset: drag.offset }))
@@ -496,7 +517,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     <div className="plan-wrap">
       <svg
         ref={svgRef}
-        className={`plan tool-${tool}${drag?.type === 'pan' ? ' panning' : ''}`}
+        className={`plan tool-${tool}${drag?.type === 'pan' ? ' panning' : ''}${shown.underlay?.visible && underlayUrl ? ' traced' : ''}`}
         role="application"
         aria-label="Grundriss-Editor"
         onPointerDown={onPointerDown}
@@ -511,6 +532,19 @@ export function PlanEditor({ floor }: { floor: Floor }) {
             <line key={i} x1={sx(l.x1)} y1={sy(l.y1)} x2={sx(l.x2)} y2={sy(l.y2)} className={l.major ? 'major' : 'minor'} />
           ))}
         </g>
+
+        {shown.underlay?.visible && underlayUrl && (
+          <image
+            className="underlay"
+            href={underlayUrl}
+            x={sx(shown.underlay.origin.x)}
+            y={sy(shown.underlay.origin.y)}
+            width={shown.underlay.width * shown.underlay.metersPerPx * view.scale}
+            height={shown.underlay.height * shown.underlay.metersPerPx * view.scale}
+            opacity={shown.underlay.opacity}
+            preserveAspectRatio="none"
+          />
+        )}
 
         <g className="rooms">
           {shown.rooms.map((r) => (
@@ -588,8 +622,8 @@ export function PlanEditor({ floor }: { floor: Floor }) {
 
         {draft.length > 0 && (
           <g className="draft">
-            {tool === 'room' && draft.length > 1 && <polyline points={[...draft, ...(cursor ? [cursor] : [])].map(pt).join(' ')} />}
-            {last && cursor && (
+            {(tool === 'room' || tool === 'calibrate') && draft.length > 1 && <polyline points={[...draft, ...(cursor ? [cursor] : [])].map(pt).join(' ')} />}
+            {last && cursor && !(tool === 'calibrate' && draft.length >= 2) && (
               <>
                 <line x1={sx(last.x)} y1={sy(last.y)} x2={sx(cursor.x)} y2={sy(cursor.y)} />
                 <text x={sx(cursor.x) + 14} y={sy(cursor.y) - 14} className="live">
@@ -613,7 +647,49 @@ export function PlanEditor({ floor }: { floor: Floor }) {
         </g>
       </svg>
 
-      {draft.length > 0 && (
+      {tool === 'calibrate' && (
+        <form
+          className="draft-bar"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const cm = Number(calibCm.replace(',', '.'))
+            if (draft.length < 2 || !Number.isFinite(cm) || cm <= 0) return
+            dispatch(calibrateUnderlay(floor.id, draft[0], draft[1], cm / 100))
+            setDraft([])
+            setCalibCm('')
+            setTool('select')
+          }}
+        >
+          {draft.length < 2 ? (
+            <span>Maßstab: zwei Punkte mit bekanntem Abstand antippen ({draft.length}/2)</span>
+          ) : (
+            <label className="unit">
+              Echte Länge
+              <input autoFocus inputMode="decimal" value={calibCm} onChange={(e) => setCalibCm(e.target.value)} placeholder="z. B. 450" aria-label="Echte Länge in cm" />
+              cm
+            </label>
+          )}
+          {draft.length >= 2 && (
+            <button type="submit" className="primary small">
+              Übernehmen
+            </button>
+          )}
+          <button type="button" className="small" onClick={() => (draft.length ? setDraft([]) : setTool('select'))}>
+            {draft.length ? 'Neu' : 'Abbrechen'}
+          </button>
+        </form>
+      )}
+
+      {tool === 'underlay' && (
+        <div className="draft-bar">
+          <span>Vorlage verschieben: Bild ziehen</span>
+          <button type="button" className="primary small" onClick={() => setTool('select')}>
+            Fertig
+          </button>
+        </div>
+      )}
+
+      {draft.length > 0 && tool !== 'calibrate' && (
         <div className="draft-bar">
           <span>{tool === 'wall' ? 'Wandkette' : `${draft.length} Ecken`}</span>
           {tool === 'room' && (

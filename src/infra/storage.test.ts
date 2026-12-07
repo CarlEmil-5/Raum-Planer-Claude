@@ -43,3 +43,14 @@ describe('Speicher im Arbeitsspeicher', () => {
     expect(await repo.list()).toHaveLength(0)
   })
 })
+
+describe('Bilder', () => {
+  it('speichert und lädt Bilder in beiden Speichern', async () => {
+    for (const repo of [createLocalRepository('test-assets'), createMemoryRepository()]) {
+      const id = await repo.putAsset(new Blob(['abc'], { type: 'text/plain' }))
+      const blob = await repo.getAsset(id)
+      expect(blob?.size).toBe(3)
+      expect(await repo.getAsset('fehlt')).toBeUndefined()
+    }
+  })
+})

@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
-import { Home } from '../core/model'
+import { migrateHome } from '../core/migrate'
+import { Home, newId } from '../core/model'
 
 /**
  * Lokale Speicherung im Browser (IndexedDB über Dexie).
@@ -14,9 +15,12 @@ export interface HomeSummary {
 
 class RaumplanerDb extends Dexie {
   homes!: Table<Home, string>
+  assets!: Table<{ id: string; blob: Blob }, string>
   constructor(name: string) {
     super(name)
     this.version(1).stores({ homes: 'id, updatedAt' })
+    // Version 2: Bilder (z. B. Grundriss-Fotos) getrennt von den Hausdaten
+    this.version(2).stores({ homes: 'id, updatedAt', assets: 'id' })
   }
 }
 
@@ -25,6 +29,9 @@ export interface HomeRepository {
   get(id: string): Promise<Home | undefined>
   save(home: Home): Promise<void>
   remove(id: string): Promise<void>
+  /** Bild speichern, liefert die ID */
+  putAsset(blob: Blob): Promise<string>
+  getAsset(id: string): Promise<Blob | undefined>
 }
 
 export function createLocalRepository(dbName = 'raumplaner'): HomeRepository {
@@ -37,7 +44,7 @@ export function createLocalRepository(dbName = 'raumplaner'): HomeRepository {
     async get(id) {
       const raw = await db.homes.get(id)
       if (!raw) return undefined
-      return Home.parse(raw)
+      return migrateHome(raw)
     },
     async save(home) {
       const valid = Home.parse(home)
@@ -51,6 +58,14 @@ export function createLocalRepository(dbName = 'raumplaner'): HomeRepository {
     async remove(id) {
       await db.homes.delete(id)
     },
+    async putAsset(blob) {
+      const id = newId()
+      await db.assets.put({ id, blob })
+      return id
+    },
+    async getAsset(id) {
+      return (await db.assets.get(id))?.blob
+    },
   }
 }
 
@@ -58,7 +73,7 @@ export function createLocalRepository(dbName = 'raumplaner'): HomeRepository {
 export const exportHome = (home: Home): string => JSON.stringify(home, null, 2)
 
 export function importHome(json: string): Home {
-  return Home.parse(JSON.parse(json))
+  return migrateHome(JSON.parse(json))
 }
 
 /**
@@ -67,6 +82,7 @@ export function importHome(json: string): Home {
  */
 export function createMemoryRepository(): HomeRepository {
   const homes = new Map<string, Home>()
+  const assets = new Map<string, Blob>()
   return {
     async list() {
       return [...homes.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((h) => ({ id: h.id, name: h.name, updatedAt: h.updatedAt }))
@@ -82,6 +98,14 @@ export function createMemoryRepository(): HomeRepository {
     },
     async remove(id) {
       homes.delete(id)
+    },
+    async putAsset(blob) {
+      const id = newId()
+      assets.set(id, blob)
+      return id
+    },
+    async getAsset(id) {
+      return assets.get(id)
     },
   }
 }
