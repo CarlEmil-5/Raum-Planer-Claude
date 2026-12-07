@@ -14,7 +14,7 @@ Phase 1 (Fundament):
 
 Phase 2 (3D-Raumplaner):
 
-- 3D-Ansicht im Ton-Modell-Stil, umschaltbar Plan/3D, Ausschnitt Haus, Etage oder Raum, „Wände niedrig“ zum Hineinschauen
+- 3D-Ansicht im Ton-Modell-Stil, umschaltbar Plan/3D, Ausschnitt Haus oder Etage, „Wände niedrig“ zum Hineinschauen
 - Türen, Fenster und Durchgänge in Wänden, im Plan entlang der Wand verschiebbar, Maße im Inspector
 - Möbelbibliothek mit 36 Vorlagen in echten Maßen, Suche und Kategorien; Möbel ziehen, drehen, Maße ändern, duplizieren, Notiz
 - Ecken von Wänden und Räumen ziehen, Räume folgen den Wänden
@@ -32,6 +32,14 @@ Phase 3, Schritt 2 (Raumfoto):
 - Raum aus einem normalen Foto vermessen: vier Bodenecken antippen, eine Kante eingeben; die zweite wird aus der Perspektive geschätzt (oder exakt eingegeben)
 - Raum mit vier Wänden wird neben den Grundriss gelegt
 
+Phase 3, Schritt 3 (Rundgang in 3D):
+
+- Übersicht der Etage, jeden Raum per Beschriftung oder Chip betreten
+- Ich-Perspektive auf Augenhöhe: umschauen durch Ziehen, laufen mit W A S D, Joystick auf iPhone und iPad, Boden antippen läuft dorthin, Wände halten auf, Türen sind offen
+- Mini-Karte mit Standort und Blickrichtung, Räume darin antippen
+- Darstellung „Modern“ (Holz- und Fliesenböden, Glas, Deckenleuchten, Himmel, weiche Schatten, Umgebungsverdeckung) oder „Modell“ (Ton)
+- Beispielwohnung mit Vorhängen, Bildern, Lampen, Bücherregal, Pflanzen und TV-Wand
+
 ## Bedienung
 
 | Aktion | Mac |
@@ -45,6 +53,8 @@ Phase 3, Schritt 2 (Raumfoto):
 | Plan verschieben | Zwei-Finger-Wischen, Ziehen auf freier Fläche, Leertaste + Ziehen |
 | Zoomen | Pinch, Cmd + Scrollen, Knöpfe unten rechts |
 | 3D drehen / zoomen | ziehen / Pinch oder Scrollen, Rechtsklick verschiebt |
+| Raum betreten | Beschriftung oder Chip antippen, im Rundgang Raum in der Mini-Karte |
+| Rundgang: umschauen / laufen | ziehen / W A S D oder Pfeile, Q E drehen, Umschalt schneller, Boden anklicken |
 | Rückgängig / Wiederholen | Cmd+Z / Cmd+Shift+Z |
 | Löschen | Entf oder Backspace |
 

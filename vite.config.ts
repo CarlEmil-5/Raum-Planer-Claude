@@ -6,7 +6,7 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   // Das 3D-Modul (Three.js) ist bewusst ein eigenes, nachgeladenes Paket von knapp 1 MB
-  build: { chunkSizeWarningLimit: 1100 },
+  build: { chunkSizeWarningLimit: 1400 },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],

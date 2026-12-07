@@ -5,7 +5,7 @@ import { Library } from '../features/library/Library'
 import { RoomFromPhoto } from '../features/photo-measure/RoomFromPhoto'
 import { Icon } from './icons'
 import { Inspector } from './Inspector'
-import { useFloor, useHome, useStore, type Scope3d, type Tool } from './store'
+import { useFloor, useHome, useStore, type Tool } from './store'
 
 // Die 3D-Ansicht wird erst geladen, wenn sie gebraucht wird (kleinerer Start auf dem iPhone)
 const View3D = lazy(() => import('../features/view-3d/View3D'))
@@ -17,12 +17,6 @@ const TOOLS: { id: Tool; label: string; key: string; hint: string; draws?: boole
   { id: 'door', label: 'Tür', key: 'T', hint: 'Auf eine Wand tippen setzt eine Tür (88,5 × 201 cm).', draws: true },
   { id: 'window', label: 'Fenster', key: 'F', hint: 'Auf eine Wand tippen setzt ein Fenster (101 × 126 cm, Brüstung 90 cm).', draws: true },
   { id: 'furniture', label: 'Möbel', key: 'M', hint: 'Möbel aus der Bibliothek wählen.' },
-]
-
-const SCOPES: { id: Scope3d; label: string; icon: string }[] = [
-  { id: 'house', label: 'Haus', icon: 'house' },
-  { id: 'floor', label: 'Etage', icon: 'layers' },
-  { id: 'room', label: 'Raum', icon: 'focus' },
 ]
 
 function SaveBadge() {
@@ -62,6 +56,8 @@ export function App() {
         return
       }
       if (mod) return
+      // Im Rundgang gehören Buchstaben und Pfeile dem Laufen (W A S D), nicht den Werkzeugen
+      if (useStore.getState().walkRoomId && useStore.getState().view === '3d') return
       if (e.key === 'Delete' || e.key === 'Backspace') s.deleteSelection()
       // Pfeiltasten verschieben das gewählte Möbel um 1 cm, mit Umschalt um 10 cm
       if (s.selection?.kind === 'furniture' && floor && e.key.startsWith('Arrow')) {
@@ -184,19 +180,6 @@ export function App() {
         {is3d ? (
           <Suspense fallback={<div className="loading">3D-Ansicht wird geladen…</div>}>
             <View3D home={home} floorId={floor.id} />
-            <div className="overlay-3d">
-              <div className="seg" role="group" aria-label="Ausschnitt">
-                {SCOPES.map((sc) => (
-                  <button key={sc.id} type="button" className={s.scope3d === sc.id ? 'on' : ''} onClick={() => s.setScope3d(sc.id)}>
-                    <Icon name={sc.icon} size={18} /> {sc.label}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className={s.lowWalls ? 'chip on' : 'chip'} onClick={s.toggleLowWalls} aria-pressed={s.lowWalls}>
-                <Icon name="walls" size={18} /> Wände niedrig
-              </button>
-            </div>
-            <p className="tip">Ziehen dreht, zwei Finger zoomen und verschieben. Antippen wählt aus.</p>
           </Suspense>
         ) : (
           <>

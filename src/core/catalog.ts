@@ -4,7 +4,8 @@
  * Lokales Koordinatensystem: x = Breite, z = Tiefe (Vorderseite bei +z), y = Höhe ab Fußboden.
  */
 
-export type Tone = 'base' | 'soft' | 'dark'
+/** Materialrolle eines Teils; die 3D-Ansicht macht daraus je nach Möbel Holz, Stoff, Lack, Glas oder Licht */
+export type Tone = 'base' | 'soft' | 'dark' | 'accent' | 'glass' | 'light'
 export interface Part {
   /** Form des Körpers */
   kind: 'box' | 'cyl' | 'ball'
@@ -40,6 +41,11 @@ export const CATALOG: CatalogItem[] = [
   { id: 'shelf', name: 'Regal', category: 'Wohnen', shape: 'shelf', size: { w: 0.8, d: 0.35, h: 1.9 } },
   { id: 'rug', name: 'Teppich', category: 'Wohnen', shape: 'rug', size: { w: 2.0, d: 1.4, h: 0.01 } },
   { id: 'floor-lamp', name: 'Stehlampe', category: 'Wohnen', shape: 'lamp', size: { w: 0.35, d: 0.35, h: 1.6 } },
+  { id: 'tv-wall', name: 'Fernseher an der Wand', category: 'Wohnen', shape: 'tv-wall', size: { w: 1.23, d: 0.05, h: 1.75 } },
+  { id: 'curtain', name: 'Vorhang', category: 'Wohnen', shape: 'curtain', size: { w: 2.0, d: 0.12, h: 2.45 } },
+  { id: 'art', name: 'Bild an der Wand', category: 'Wohnen', shape: 'art', size: { w: 0.9, d: 0.04, h: 1.85 } },
+  { id: 'pendant', name: 'Pendelleuchte', category: 'Wohnen', shape: 'pendant', size: { w: 0.45, d: 0.45, h: 2.5 } },
+  { id: 'table-plant', name: 'Pflanze (auf Möbel)', category: 'Wohnen', shape: 'table-plant', size: { w: 0.28, d: 0.28, h: 0.9 } },
 
   { id: 'bed-160', name: 'Doppelbett 160 × 200', category: 'Schlafen', shape: 'bed', size: { w: 1.66, d: 2.1, h: 0.95 } },
   { id: 'bed-180', name: 'Doppelbett 180 × 200', category: 'Schlafen', shape: 'bed', size: { w: 1.86, d: 2.1, h: 0.95 } },
@@ -48,6 +54,7 @@ export const CATALOG: CatalogItem[] = [
   { id: 'wardrobe-2', name: 'Kleiderschrank, 2-türig', category: 'Schlafen', shape: 'wardrobe', size: { w: 1.0, d: 0.6, h: 2.2 } },
   { id: 'wardrobe-4', name: 'Kleiderschrank, 4-türig', category: 'Schlafen', shape: 'wardrobe', size: { w: 2.0, d: 0.6, h: 2.2 } },
   { id: 'dresser', name: 'Kommode', category: 'Schlafen', shape: 'sideboard', size: { w: 1.2, d: 0.5, h: 0.85 } },
+  { id: 'bedside-lamp', name: 'Nachttischlampe', category: 'Schlafen', shape: 'bedside-lamp', size: { w: 0.25, d: 0.25, h: 0.95 } },
 
   { id: 'dining-table', name: 'Esstisch', category: 'Essen', shape: 'table', size: { w: 1.6, d: 0.9, h: 0.75 } },
   { id: 'round-table', name: 'Runder Tisch', category: 'Essen', shape: 'round-table', size: { w: 1.1, d: 1.1, h: 0.75 } },
@@ -57,6 +64,8 @@ export const CATALOG: CatalogItem[] = [
   { id: 'desk', name: 'Schreibtisch', category: 'Arbeiten', shape: 'desk', size: { w: 1.4, d: 0.7, h: 0.75 } },
   { id: 'office-chair', name: 'Bürostuhl', category: 'Arbeiten', shape: 'chair', size: { w: 0.62, d: 0.62, h: 1.1 } },
   { id: 'filing', name: 'Rollcontainer', category: 'Arbeiten', shape: 'box', size: { w: 0.42, d: 0.55, h: 0.6 } },
+  { id: 'monitor', name: 'Bildschirm (auf Tisch)', category: 'Arbeiten', shape: 'monitor', size: { w: 0.62, d: 0.2, h: 1.2 } },
+  { id: 'desk-lamp', name: 'Schreibtischlampe', category: 'Arbeiten', shape: 'desk-lamp', size: { w: 0.2, d: 0.2, h: 1.2 } },
 
   { id: 'counter-60', name: 'Unterschrank 60 cm', category: 'Küche', shape: 'counter', size: { w: 0.6, d: 0.6, h: 0.9 } },
   { id: 'counter-240', name: 'Küchenzeile 240 cm', category: 'Küche', shape: 'counter', size: { w: 2.4, d: 0.6, h: 0.9 } },
@@ -70,8 +79,10 @@ export const CATALOG: CatalogItem[] = [
   { id: 'toilet', name: 'WC', category: 'Bad', shape: 'toilet', size: { w: 0.38, d: 0.6, h: 0.8 } },
   { id: 'washbasin', name: 'Waschtisch', category: 'Bad', shape: 'washbasin', size: { w: 0.6, d: 0.46, h: 0.85 } },
   { id: 'washer', name: 'Waschmaschine', category: 'Bad', shape: 'box', size: { w: 0.6, d: 0.6, h: 0.85 } },
+  { id: 'mirror', name: 'Spiegel', category: 'Bad', shape: 'mirror', size: { w: 0.6, d: 0.03, h: 1.85 } },
 
   { id: 'plant', name: 'Pflanze', category: 'Sonstiges', shape: 'plant', size: { w: 0.5, d: 0.5, h: 1.2 } },
+  { id: 'coat-rack', name: 'Garderobenschrank', category: 'Sonstiges', shape: 'wardrobe', size: { w: 1.0, d: 0.38, h: 1.95 } },
   { id: 'box', name: 'Quader (frei)', category: 'Sonstiges', shape: 'box', size: { w: 0.5, d: 0.5, h: 0.5 } },
 ]
 
@@ -153,6 +164,18 @@ export function furnitureParts(shape: string, size: { w: number; d: number; h: n
         P('box', w / 2 - side / 2, 0, 0, side, d, h),
         P('box', 0, back + 0.005, 0, w, 0.01, h, 'dark'),
         ...Array.from({ length: n + 1 }, (_, i) => P('box', 0, 0, Math.min(h - side, (i * h) / n), w - 2 * side, d, side, 'soft')),
+        // Bücher in wechselnder Höhe und Farbe, nicht in jedem Fach ganz voll
+        ...Array.from({ length: n }, (_, i) => {
+          const y0 = (i * h) / n + side
+          const space = h / n - side - 0.03
+          const inner = w - 2 * side - 0.04
+          const count = Math.max(2, Math.floor(inner / 0.035) - 4 - (i % 3) * 3)
+          return Array.from({ length: count }, (_, j) => {
+            const bh = Math.min(space, 0.2 + ((i * 7 + j * 5) % 9) * 0.012)
+            const tones: Tone[] = ['accent', 'dark', 'soft', 'accent', 'base']
+            return P('box', -inner / 2 + 0.02 + j * 0.035, 0.01, y0, 0.03, d * 0.75, bh, tones[(i + j) % tones.length])
+          })
+        }).flat(),
       ]
     }
     case 'wardrobe': {
@@ -167,7 +190,7 @@ export function furnitureParts(shape: string, size: { w: number; d: number; h: n
     case 'rug':
       return [P('box', 0, 0, 0, w, d, Math.max(0.005, h), 'soft')]
     case 'lamp':
-      return [P('cyl', 0, 0, 0, w * 0.8, d * 0.8, 0.03, 'dark'), P('cyl', 0, 0, 0.03, 0.03, 0.03, h - 0.35, 'dark'), P('cyl', 0, 0, h - 0.35, w, d, 0.35, 'soft')]
+      return [P('cyl', 0, 0, 0, w * 0.8, d * 0.8, 0.03, 'dark'), P('cyl', 0, 0, 0.03, 0.03, 0.03, h - 0.35, 'dark'), P('cyl', 0, 0, h - 0.35, w, d, 0.35, 'light')]
     case 'counter':
       return [P('box', 0, -0.02, 0.1, w, d - 0.04, h - 0.14), P('box', 0, -0.06, 0, w, d - 0.12, 0.1, 'dark'), P('box', 0, 0, h - 0.04, w, d, 0.04, 'soft')]
     case 'stove':
@@ -205,6 +228,32 @@ export function furnitureParts(shape: string, size: { w: number; d: number; h: n
       return [P('box', 0, back + 0.09, 0.35, w, 0.18, h - 0.35), P('box', 0, 0.06, 0, w * 0.85, d - 0.12, 0.4, 'soft'), P('box', 0, 0.08, 0.4, w * 0.9, d - 0.18, 0.03)]
     case 'washbasin':
       return [P('box', 0, 0, h - 0.18, w, d, 0.18, 'soft'), P('box', 0, back + 0.08, 0, 0.18, 0.12, h - 0.18)]
+    case 'tv-wall':
+      return [P('box', 0, 0, h - 0.72, w, d, 0.72, 'dark')]
+    case 'curtain': {
+      const pw = Math.min(0.45, w / 3)
+      return [
+        P('cyl', 0, 0, h - 0.03, w, 0.025, 0.025, 'dark'),
+        P('box', -w / 2 + pw / 2, 0, 0.02, pw, d * 0.6, h - 0.06, 'soft'),
+        P('box', w / 2 - pw / 2, 0, 0.02, pw, d * 0.6, h - 0.06, 'soft'),
+      ]
+    }
+    case 'art': {
+      const ah = Math.min(0.7, h * 0.4)
+      return [P('box', 0, 0, h - ah, w, d, ah, 'dark'), P('box', 0, d / 2 - 0.005, h - ah + 0.04, w - 0.08, 0.01, ah - 0.08, 'accent')]
+    }
+    case 'pendant':
+      return [P('cyl', 0, 0, h - 0.75, 0.01, 0.01, 0.75, 'dark'), P('cyl', 0, 0, h - 1.0, w, d, 0.25, 'light')]
+    case 'table-plant':
+      return [P('cyl', 0, 0, h - 0.42, w * 0.6, d * 0.6, 0.14, 'base'), P('ball', 0, 0, h - 0.28, w, d, 0.28, 'accent')]
+    case 'bedside-lamp':
+      return [P('cyl', 0, 0, h - 0.42, 0.12, 0.12, 0.22, 'base'), P('cyl', 0, 0, h - 0.2, w, d, 0.2, 'light')]
+    case 'monitor':
+      return [P('box', 0, 0, h - 0.45, 0.22, 0.16, 0.01, 'dark'), P('box', 0, -0.05, h - 0.45, 0.04, 0.03, 0.12, 'dark'), P('box', 0, -0.02, h - 0.36, w, 0.03, 0.36, 'dark')]
+    case 'desk-lamp':
+      return [P('cyl', 0, 0, h - 0.45, 0.15, 0.15, 0.02, 'dark'), P('cyl', 0, 0, h - 0.43, 0.015, 0.015, 0.33, 'dark'), P('cyl', 0, 0, h - 0.12, w * 0.7, d * 0.7, 0.12, 'light')]
+    case 'mirror':
+      return [P('box', 0, 0, h - 0.8, w, d, 0.8, 'glass')]
     case 'plant':
       return [P('cyl', 0, 0, 0, w * 0.6, d * 0.6, Math.min(0.35, h * 0.3), 'dark'), P('ball', 0, 0, Math.min(0.35, h * 0.3), w, d, h - Math.min(0.35, h * 0.3), 'soft')]
     default:

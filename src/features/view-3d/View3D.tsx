@@ -1,172 +1,36 @@
-import { Edges, Html, OrbitControls } from '@react-three/drei'
-import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { Environment, Lightformer, OrbitControls, Sky } from '@react-three/drei'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Bloom, EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { furnitureParts, type Part, type Tone } from '../../core/catalog'
-import { bounds, centroid, dist, pointInPolygon, wallPieces } from '../../core/geometry'
-import type { Floor, Furniture, Home, Opening, Room, Wall } from '../../core/model'
-import { useStore, type Scope3d, type Selection } from '../../app/store'
+import { bounds, centroid } from '../../core/geometry'
+import type { Floor, Home, Room } from '../../core/model'
+import { roomAt, solidSegments, spawnPoint } from '../../core/walk'
+import { useStore } from '../../app/store'
+import { FloorModel } from './Building'
+import { SURFACES } from './materials'
+import { WalkControls, type Pose } from './WalkControls'
+import { WalkInput } from './walkInput'
+import { LabelLayer } from './labelLayer'
 
 /**
- * 3D-Ansicht im Ton-Modell-Stil: matte, helle Körper mit feinen Kanten, weiche Schatten.
- * Plan (x, y) wird zu 3D (x, Höhe, z = y). Alles wird direkt aus dem Datenmodell abgeleitet.
+ * 3D-Ansicht mit zwei Modi:
+ * - Übersicht: das Haus von oben wie ein Modell, Räume antippen führt hinein.
+ * - Rundgang: auf Augenhöhe im Raum stehen und sich umschauen, mit Mini-Karte.
  */
 
-const CLAY = {
-  wall: '#f2ede5',
-  floor: '#e4d8c6',
-  ground: '#dcd6cc',
-  base: '#d8cab8',
-  soft: '#f3eee6',
-  dark: '#b2a491',
-  edge: '#5f564c',
-  glass: '#bcd3e6',
-  selected: '#8fb0ff',
-} as const
-const TONE: Record<Tone, string> = { base: CLAY.base, soft: CLAY.soft, dark: CLAY.dark }
-/** Höhe der Schnittkante bei niedrigen Wänden */
-const LOW_WALL = 1.05
-const SLAB = 0.08
-
-/** Klicks unterscheiden sich vom Drehen der Ansicht durch kaum bewegten Zeiger */
-const isClick = (e: ThreeEvent<MouseEvent>) => e.delta < 6
-
-function useSelect(sel: Selection) {
-  const select = useStore((s) => s.select)
-  return (e: ThreeEvent<MouseEvent>) => {
-    if (!isClick(e)) return
-    e.stopPropagation()
-    select(sel)
-  }
-}
-
-function Lines() {
-  return <Edges threshold={20} color={CLAY.edge} transparent opacity={0.45} />
-}
-
-function RoomSlab({ room, elevation, floorId, selected, label }: { room: Room; elevation: number; floorId: string; selected: boolean; label: boolean }) {
-  const select = useStore((s) => s.select)
-  const setFloor = useStore((s) => s.setFloor)
-  const geo = useMemo(() => {
-    const shape = new THREE.Shape(room.polygon.map((p) => new THREE.Vector2(p.x, -p.y)))
-    return new THREE.ExtrudeGeometry(shape, { depth: SLAB, bevelEnabled: false })
-  }, [room.polygon])
-  useEffect(() => () => geo.dispose(), [geo])
-  const c = centroid(room.polygon)
-  return (
-    <group>
-      <mesh
-        geometry={geo}
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, elevation - SLAB, 0]}
-        receiveShadow
-        onClick={(e) => {
-          if (!isClick(e)) return
-          e.stopPropagation()
-          setFloor(floorId)
-          select({ kind: 'room', id: room.id })
-        }}
-      >
-        <meshStandardMaterial color={selected ? CLAY.selected : CLAY.floor} roughness={1} />
-        <Lines />
-      </mesh>
-      {label && (
-        <Html position={[c.x, elevation + 0.05, c.y]} center zIndexRange={[10, 0]} className="label3d">
-          {room.name}
-        </Html>
-      )}
-    </group>
-  )
-}
-
-function WallModel({ wall, openings, elevation, low, selected }: { wall: Wall; openings: Opening[]; elevation: number; low: boolean; selected: boolean }) {
-  const onClick = useSelect({ kind: 'wall', id: wall.id })
-  const len = dist(wall.a, wall.b)
-  if (len < 1e-6) return null
-  const ux = (wall.b.x - wall.a.x) / len
-  const uy = (wall.b.y - wall.a.y) / len
-  const angle = -Math.atan2(uy, ux)
-  const cut = low ? Math.min(LOW_WALL, wall.height) : wall.height
-  const t = wall.thickness
-  const pieces = wallPieces(len, wall.height, openings)
-    .map((p) => ({ ...p, top: Math.min(p.top, cut) }))
-    .filter((p) => p.top - p.bottom > 1e-4)
-    // Ecken schließen: an den Wandenden um die halbe Stärke verlängern
-    .map((p) => ({ ...p, from: p.from < 1e-6 ? -t / 2 : p.from, to: p.to > len - 1e-6 ? len + t / 2 : p.to }))
-  return (
-    <group position={[wall.a.x, elevation, wall.a.y]} rotation={[0, angle, 0]}>
-      {pieces.map((p, i) => (
-        <mesh key={i} position={[(p.from + p.to) / 2, (p.bottom + p.top) / 2, 0]} castShadow receiveShadow onClick={onClick}>
-          <boxGeometry args={[p.to - p.from, p.top - p.bottom, t]} />
-          <meshStandardMaterial color={selected ? CLAY.selected : CLAY.wall} roughness={1} />
-          <Lines />
-        </mesh>
-      ))}
-      {openings
-        .filter((o) => o.kind === 'window' && o.sill < cut)
-        .map((o) => (
-          <mesh key={o.id} position={[o.offset, o.sill + Math.min(o.height, cut - o.sill) / 2, 0]}>
-            <boxGeometry args={[o.width, Math.min(o.height, cut - o.sill), 0.02]} />
-            <meshStandardMaterial color={CLAY.glass} transparent opacity={0.45} roughness={0.2} />
-          </mesh>
-        ))}
-    </group>
-  )
-}
-
-function PartMesh({ part, color }: { part: Part; color: string }) {
-  const y = part.y + part.h / 2
-  return (
-    <mesh position={[part.x, y, part.z]} castShadow receiveShadow scale={part.kind === 'box' ? 1 : [part.w, part.h, part.d]}>
-      {part.kind === 'box' && <boxGeometry args={[part.w, part.h, part.d]} />}
-      {part.kind === 'cyl' && <cylinderGeometry args={[0.5, 0.5, 1, 32]} />}
-      {part.kind === 'ball' && <sphereGeometry args={[0.5, 24, 16]} />}
-      <meshStandardMaterial color={color} roughness={1} />
-      {part.kind === 'box' && <Lines />}
-    </mesh>
-  )
-}
-
-function FurnitureModel({ item, elevation, selected }: { item: Furniture; elevation: number; selected: boolean }) {
-  const onClick = useSelect({ kind: 'furniture', id: item.id })
-  const parts = useMemo(() => furnitureParts(item.shape, item.size), [item.shape, item.size])
-  return (
-    <group position={[item.position.x, elevation, item.position.y]} rotation={[0, (-item.rotation * Math.PI) / 180, 0]} onClick={onClick}>
-      {parts.map((p, i) => (
-        <PartMesh key={i} part={p} color={selected ? CLAY.selected : TONE[p.tone]} />
-      ))}
-    </group>
-  )
-}
-
-function FloorModel({ floor, low, selection, labels }: { floor: Floor; low: boolean; selection: Selection | null; labels: boolean }) {
-  const isSel = (kind: string, id: string) => selection?.kind === kind && selection.id === id
-  return (
-    <group>
-      {floor.rooms.map((r) => (
-        <RoomSlab key={r.id} room={r} elevation={floor.elevation} floorId={floor.id} selected={isSel('room', r.id)} label={labels} />
-      ))}
-      {floor.walls.map((w) => (
-        <WallModel key={w.id} wall={w} openings={floor.openings.filter((o) => o.wallId === w.id)} elevation={floor.elevation} low={low} selected={isSel('wall', w.id)} />
-      ))}
-      {floor.furniture.map((f) => (
-        <FurnitureModel key={f.id} item={f} elevation={floor.elevation} selected={isSel('furniture', f.id)} />
-      ))}
-    </group>
-  )
-}
-
-/** Blickpunkt und Abstand für den gewählten Ausschnitt */
-function frame(home: Home, floors: Floor[], scope: Scope3d, room: Room | null) {
-  const pts = room ? room.polygon : floors.flatMap((f) => [...f.walls.flatMap((w) => [w.a, w.b]), ...f.rooms.flatMap((r) => r.polygon)])
+function frame(floors: Floor[], house: boolean) {
+  const pts = floors.flatMap((f) => [...f.walls.flatMap((w) => [w.a, w.b]), ...f.rooms.flatMap((r) => r.polygon)])
   const b = bounds(pts) ?? { min: { x: 0, y: 0 }, max: { x: 6, y: 5 } }
   const lo = Math.min(...floors.map((f) => f.elevation))
   const hi = Math.max(...floors.map((f) => f.elevation)) + 2.5
-  const cx = (b.min.x + b.max.x) / 2
-  const cz = (b.min.y + b.max.y) / 2
-  const span = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, scope === 'house' ? hi - lo : 0, 3)
-  void home
-  return { target: new THREE.Vector3(cx, scope === 'house' ? (lo + hi) / 2 : lo + 0.6, cz), radius: span }
+  const span = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, house ? hi - lo : 0, 3)
+  return {
+    target: new THREE.Vector3((b.min.x + b.max.x) / 2, house ? (lo + hi) / 2 : lo, (b.min.y + b.max.y) / 2),
+    radius: span,
+    b,
+  }
 }
 
 function CameraRig({ target, radius }: { target: THREE.Vector3; radius: number }) {
@@ -174,9 +38,12 @@ function CameraRig({ target, radius }: { target: THREE.Vector3; radius: number }
   const ready = useThree((s) => Boolean(s.controls))
   useEffect(() => {
     const { camera } = get()
-    const controls = get().controls as { target: THREE.Vector3; update: () => void } | null
-    const dir = new THREE.Vector3(0.55, 0.95, 1).normalize()
-    camera.position.copy(target).addScaledVector(dir, radius * 1.35 + 2)
+    const controls = get().controls as {
+      target: THREE.Vector3
+      update: () => void
+    } | null
+    const dir = new THREE.Vector3(0.45, 1.15, 0.85).normalize()
+    camera.position.copy(target).addScaledVector(dir, radius * 1.25 + 2)
     camera.near = 0.05
     camera.far = 500
     camera.updateProjectionMatrix()
@@ -188,58 +55,312 @@ function CameraRig({ target, radius }: { target: THREE.Vector3; radius: number }
   return null
 }
 
+function Lights({ center, radius, modern, walking }: { center: THREE.Vector3; radius: number; modern: boolean; walking: boolean }) {
+  // Sonne von Südwesten, tief genug, dass sie durch die Fenster scheint
+  const sun: [number, number, number] = [center.x - radius * 0.6, center.y + radius * 0.9 + 6, center.z + radius * 0.8]
+  const r = radius * 0.9 + 2
+  return (
+    <>
+      {/* Innen fehlt der Himmel über einem, daher drinnen mehr Grundhelligkeit (wie Licht, das von Wänden zurückgeworfen wird) */}
+      <hemisphereLight args={[modern ? '#fdfbf7' : '#fffaf3', modern ? '#d6ccbb' : '#b9ad9c', modern ? (walking ? 1.1 : 0.85) : 1.15]} />
+      {(!modern || walking) && <ambientLight intensity={walking ? 0.3 : 0.25} color="#fbf8f3" />}
+      <directionalLight
+        castShadow
+        position={sun}
+        intensity={modern ? (walking ? 3 : 2.4) : 1.5}
+        color={modern ? '#fff6ea' : '#ffffff'}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.025}
+        shadow-camera-left={-r}
+        shadow-camera-right={r}
+        shadow-camera-top={r}
+        shadow-camera-bottom={-r}
+        shadow-camera-far={r * 4 + 40}
+        target-position={[center.x, 0, center.z]}
+      />
+    </>
+  )
+}
+
+/** Lichtumgebung für Spiegelungen, komplett lokal erzeugt (keine Downloads) */
+function StudioEnvironment() {
+  return (
+    <Environment resolution={256} frames={1}>
+      <Lightformer intensity={2} form="rect" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} color="#fff8ee" />
+      <Lightformer intensity={1.2} form="rect" position={[-8, 3, 0]} rotation-y={Math.PI / 2} scale={[10, 4, 1]} color="#eaf2ff" />
+      <Lightformer intensity={1.2} form="rect" position={[8, 3, 0]} rotation-y={-Math.PI / 2} scale={[10, 4, 1]} color="#fff1dc" />
+      <Lightformer intensity={0.6} form="ring" position={[0, 2, -8]} scale={4} color="#ffffff" />
+    </Environment>
+  )
+}
+
+function Minimap({ floor, pose, roomId, onRoom }: { floor: Floor; pose: Pose | null; roomId: string | undefined; onRoom: (r: Room) => void }) {
+  const b = bounds([...floor.walls.flatMap((w) => [w.a, w.b]), ...floor.rooms.flatMap((r) => r.polygon)])
+  if (!b) return null
+  const pad = 0.5
+  const vb = `${b.min.x - pad} ${b.min.y - pad} ${b.max.x - b.min.x + 2 * pad} ${b.max.y - b.min.y + 2 * pad}`
+  const cone = (() => {
+    if (!pose) return ''
+    const { x, y } = pose.pos
+    const a = 0.55
+    const l = 1.6
+    const p1 = {
+      x: x + Math.sin(pose.heading - a) * l,
+      y: y + Math.cos(pose.heading - a) * l,
+    }
+    const p2 = {
+      x: x + Math.sin(pose.heading + a) * l,
+      y: y + Math.cos(pose.heading + a) * l,
+    }
+    return `M ${x} ${y} L ${p1.x} ${p1.y} L ${p2.x} ${p2.y} Z`
+  })()
+  return (
+    <svg className="minimap" viewBox={vb} aria-label="Mini-Karte, Raum antippen zum Hineingehen">
+      {floor.rooms.map((r) => (
+        <polygon key={r.id} className={r.id === roomId ? 'mm-room on' : 'mm-room'} points={r.polygon.map((p) => `${p.x},${p.y}`).join(' ')} onClick={() => onRoom(r)}>
+          <title>{r.name}</title>
+        </polygon>
+      ))}
+      {floor.walls.map((w) => (
+        <line key={w.id} className="mm-wall" x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} strokeWidth={Math.max(0.12, w.thickness)} />
+      ))}
+      {pose && (
+        <>
+          <path className="mm-cone" d={cone} />
+          <circle className="mm-me" cx={pose.pos.x} cy={pose.pos.y} r={0.22} />
+        </>
+      )}
+    </svg>
+  )
+}
+
+/** Schiebt die Raumbeschriftungen pro Bild an ihre Bildschirmposition */
+function LabelPlacer({ layer }: { layer: LabelLayer }) {
+  useFrame(({ camera, size }) => layer.place(camera, size.width, size.height))
+  return null
+}
+
+/** Virtueller Joystick für iPhone und iPad */
+function Joystick({ input }: { input: WalkInput }) {
+  const [knob, setKnob] = useState({ x: 0, y: 0 })
+  const base = useRef<HTMLDivElement>(null)
+  const R = 46
+  const update = (e: React.PointerEvent) => {
+    const r = base.current!.getBoundingClientRect()
+    let dx = e.clientX - (r.left + r.width / 2)
+    let dy = e.clientY - (r.top + r.height / 2)
+    const d = Math.hypot(dx, dy)
+    if (d > R) {
+      dx = (dx / d) * R
+      dy = (dy / d) * R
+    }
+    setKnob({ x: dx, y: dy })
+    input.setStick(dx / R, -dy / R)
+  }
+  const reset = () => {
+    setKnob({ x: 0, y: 0 })
+    input.setStick(0, 0)
+  }
+  return (
+    <div
+      ref={base}
+      className="joystick"
+      role="group"
+      aria-label="Laufen"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        update(e)
+      }}
+      onPointerMove={(e) => e.buttons && update(e)}
+      onPointerUp={reset}
+      onPointerCancel={reset}
+    >
+      <div className="knob" style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
+    </div>
+  )
+}
+
 export default function View3D({ home, floorId }: { home: Home; floorId: string }) {
   const scope = useStore((s) => s.scope3d)
+  const setScope = useStore((s) => s.setScope3d)
   const low = useStore((s) => s.lowWalls)
+  const toggleLow = useStore((s) => s.toggleLowWalls)
+  const look = useStore((s) => s.look3d)
+  const setLook = useStore((s) => s.setLook3d)
   const selection = useStore((s) => s.selection)
   const select = useStore((s) => s.select)
+  const walkRoomId = useStore((s) => s.walkRoomId)
+  const enterRoom = useStore((s) => s.enterRoom)
+  const leaveWalk = useStore((s) => s.leaveWalk)
+  const setFloor = useStore((s) => s.setFloor)
+  const modern = look === 'modern'
 
   const current = home.floors.find((f) => f.id === floorId) ?? home.floors[0]
-  const floors = scope === 'house' ? home.floors : [current]
-  const room =
-    scope === 'room'
-      ? (current.rooms.find((r) => selection?.kind === 'room' && r.id === selection.id) ??
-        current.rooms.find((r) => { const f = selection?.kind === 'furniture' && current.furniture.find((x) => x.id === selection.id); return f ? pointInPolygon(f.position, r.polygon) : false }) ??
-        current.rooms[0] ??
-        null)
-      : null
-
-  // Kamera nur neu ausrichten, wenn sich Ausschnitt, Etage oder Raum ändern, nicht bei jeder Bearbeitung
-  const frameKey = `${scope}|${current.id}|${room?.id ?? ''}`
+  const walkRoom = walkRoomId ? current.rooms.find((r) => r.id === walkRoomId) : undefined
+  const walking = Boolean(walkRoom)
+  const floors = walking || scope === 'floor' ? [current] : home.floors
+  const segments = useMemo(() => solidSegments(current), [current])
+  // Startpunkt nur beim Betreten berechnen, nicht bei jeder Änderung im Raum
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { target, radius } = useMemo(() => frame(home, floors, scope, room), [frameKey])
-  const lightPos: [number, number, number] = [target.x + radius * 0.6, target.y + radius * 1.2 + 6, target.z + radius * 0.4]
+  const start = useMemo(() => (walkRoom ? spawnPoint(walkRoom, current) : null), [walkRoomId, current.id])
+  const [pose, setPose] = useState<Pose | null>(null)
+  const [input] = useState(() => new WalkInput())
+  const [labelLayer] = useState(() => new LabelLayer())
+  const labelRooms = useMemo(() => (walking ? [] : current.rooms), [walking, current.rooms])
+  useEffect(() => {
+    labelLayer.setItems(
+      labelRooms.map((r) => {
+        const c = centroid(r.polygon)
+        return { id: r.id, x: c.x, y: current.elevation + 0.1, z: c.y }
+      }),
+    )
+  }, [labelLayer, labelRooms, current.elevation])
+  // Aus der Übersicht fliegt die Kamera hinein, von Raum zu Raum wird kurz überblendet
+  const [flyIn, setFlyIn] = useState(true)
+  const here = pose && walking ? roomAt(current, pose.pos) : walkRoom
+
+  const frameKey = `${scope}|${current.id}|${home.floors.length}`
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const view = useMemo(() => frame(floors, scope === 'house'), [frameKey])
+  const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+
+  const goto = (r: Room) => {
+    input.reset()
+    setPose(null)
+    setFlyIn(!walking)
+    enterRoom(r.id)
+  }
 
   return (
-    <div className="view3d">
-      <Canvas shadows flat dpr={[1, 2]} camera={{ fov: 40, position: [10, 10, 10] }} onPointerMissed={(e) => e.type === 'click' && select(null)}>
-        <color attach="background" args={[CLAY.ground]} />
-        <hemisphereLight args={['#fffaf3', '#b9ad9c', 1.15]} />
-        <ambientLight intensity={0.25} />
-        <directionalLight
-          castShadow
-          position={lightPos}
-          intensity={1.5}
-          shadow-mapSize={[2048, 2048]}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.02}
-          shadow-camera-left={-radius}
-          shadow-camera-right={radius}
-          shadow-camera-top={radius}
-          shadow-camera-bottom={-radius}
-          shadow-camera-far={radius * 4 + 40}
-          target-position={[target.x, 0, target.z]}
-        />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[target.x, Math.min(...floors.map((f) => f.elevation)) - SLAB - 0.002, target.z]} receiveShadow>
-          <planeGeometry args={[400, 400]} />
-          <meshStandardMaterial color={CLAY.ground} roughness={1} />
-        </mesh>
+    <div className={`view3d ${walking ? 'walking' : 'overview'}`}>
+      <Canvas
+        shadows={{ type: THREE.PCFShadowMap }}
+        flat={!modern}
+        dpr={[1, 1.75]}
+        camera={{ fov: 42, position: [10, 10, 10] }}
+        gl={{ antialias: true, preserveDrawingBuffer: false }}
+        onPointerMissed={(e) => e.type === 'click' && !walking && select(null)}
+      >
+        <color attach="background" args={[modern ? '#ebe7e0' : '#dcd6cc']} />
+        {walking && modern && <Sky distance={4500} sunPosition={[-0.6, 0.5, 0.8]} turbidity={6} rayleigh={1.2} mieCoefficient={0.004} />}
+        <Lights center={view.target} radius={view.radius} modern={modern} walking={walking} />
+        {modern && <StudioEnvironment />}
+        {!walking && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[view.target.x, Math.min(...floors.map((f) => f.elevation)) - 0.081, view.target.z]} receiveShadow>
+            <circleGeometry args={[view.radius * 3 + 20, 64]} />
+            <meshStandardMaterial color={modern ? SURFACES.ground.color : '#dcd6cc'} roughness={1} />
+          </mesh>
+        )}
         {floors.map((f) => (
-          <FloorModel key={f.id} floor={f} low={low && (scope !== 'house' || f.id === current.id)} selection={selection} labels={scope !== 'house' || f.id === current.id} />
+          <FloorModel
+            key={f.id}
+            floor={f}
+            look={look}
+            selection={selection}
+            low={!walking && low && (scope !== 'house' || f.id === current.id)}
+            walk={walking}
+            onSelect={select}
+            onRoom={(room, point) => {
+              if (walking) {
+                // Im Rundgang: zum angetippten Punkt laufen
+                input.walkTo({ x: point.x, y: point.z })
+              } else {
+                if (f.id !== current.id) setFloor(f.id)
+                goto(room)
+              }
+            }}
+          />
         ))}
-        <OrbitControls makeDefault enableDamping dampingFactor={0.12} maxPolarAngle={Math.PI / 2 - 0.05} minDistance={1} maxDistance={120} />
-        <CameraRig target={target} radius={radius} />
+        {walking && start ? (
+          <WalkControls key={walkRoomId} start={start} segments={segments} elevation={current.elevation} input={input} flyIn={flyIn} onPose={setPose} />
+        ) : (
+          <>
+            <OrbitControls makeDefault enableDamping dampingFactor={0.12} maxPolarAngle={Math.PI / 2 - 0.08} minDistance={1.5} maxDistance={120} />
+            <CameraRig target={view.target} radius={view.radius} />
+          </>
+        )}
+        <LabelPlacer layer={labelLayer} />
+        {modern && (
+          <EffectComposer multisampling={4}>
+            <N8AO aoRadius={walking ? 0.45 : 0.9} intensity={walking ? 1.3 : 3} distanceFalloff={1} halfRes={coarse} quality={coarse ? 'performance' : 'medium'} />
+            <Bloom luminanceThreshold={0.92} intensity={0.35} mipmapBlur />
+            <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+          </EffectComposer>
+        )}
       </Canvas>
+
+      <div className="labels3d">
+        {labelRooms.map((r) => (
+          <button key={r.id} ref={labelLayer.bind(r.id)} type="button" className="label3d" onClick={() => goto(r)} title={`${r.name} betreten`}>
+            {r.name} <span aria-hidden="true">›</span>
+          </button>
+        ))}
+      </div>
+      {walking && !flyIn && <div key={walkRoomId} className="fade" aria-hidden="true" />}
+      <div className="overlay-3d">
+        {walking ? (
+          <>
+            <button
+              type="button"
+              className="chip solid"
+              onClick={() => {
+                setPose(null)
+                leaveWalk()
+              }}
+            >
+              ‹ Übersicht
+            </button>
+            <span className="here">{here?.name ?? 'Unterwegs'}</span>
+          </>
+        ) : (
+          <>
+            <div className="seg" role="group" aria-label="Ausschnitt">
+              <button type="button" className={scope === 'house' ? 'on' : ''} onClick={() => setScope('house')}>
+                Haus
+              </button>
+              <button type="button" className={scope === 'floor' ? 'on' : ''} onClick={() => setScope('floor')}>
+                Etage
+              </button>
+            </div>
+            <button type="button" className={low ? 'chip on' : 'chip'} onClick={toggleLow} aria-pressed={low}>
+              Wände niedrig
+            </button>
+          </>
+        )}
+        <div className="seg look" role="group" aria-label="Darstellung">
+          <button type="button" className={modern ? 'on' : ''} onClick={() => setLook('modern')}>
+            Modern
+          </button>
+          <button type="button" className={!modern ? 'on' : ''} onClick={() => setLook('clay')}>
+            Modell
+          </button>
+        </div>
+      </div>
+
+      {!walking && current.rooms.length > 0 && (
+        <nav className="room-strip" aria-label="Räume betreten">
+          {current.rooms.map((r) => (
+            <button key={r.id} type="button" className="chip" onClick={() => goto(r)}>
+              {r.name}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {walking && (
+        <>
+          <Minimap floor={current} pose={pose} roomId={here?.id} onRoom={goto} />
+          <Joystick input={input} />
+          <p className="tip">{coarse ? 'Ziehen schaut umher, Joystick läuft, Boden antippen geht dorthin.' : 'Ziehen schaut umher. Laufen mit W A S D oder Pfeiltasten, Boden anklicken geht dorthin.'}</p>
+        </>
+      )}
+      {!walking && <p className="tip">Raum antippen, um hineinzugehen. Ziehen dreht, zwei Finger zoomen.</p>}
+      {walking && current.rooms.length === 0 && <p className="tip">Diese Etage hat noch keine Räume.</p>}
+      {/* Für Bildschirmleser: aktueller Raum */}
+      <span className="sr-only" aria-live="polite">
+        {walking ? `Du bist in: ${here?.name ?? ''}` : ''}
+      </span>
     </div>
   )
 }

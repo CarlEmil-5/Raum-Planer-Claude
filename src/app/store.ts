@@ -11,8 +11,10 @@ import { createLocalRepository, createMemoryRepository, type HomeRepository, typ
 /** calibrate und underlay sind Hilfswerkzeuge für die Grundriss-Vorlage (aus dem Inspector gestartet) */
 export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'furniture' | 'calibrate' | 'underlay'
 export type ViewMode = '2d' | '3d'
-/** Ausschnitt der 3D-Ansicht: ganzes Haus, aktuelle Etage oder ausgewählter Raum */
-export type Scope3d = 'house' | 'floor' | 'room'
+/** Ausschnitt der 3D-Übersicht: ganzes Haus oder aktuelle Etage */
+export type Scope3d = 'house' | 'floor'
+/** Darstellung in 3D: moderne Materialien oder schlichtes Ton-Modell */
+export type Look3d = 'modern' | 'clay'
 
 export interface Selection {
   kind: ElementKind
@@ -32,6 +34,9 @@ interface State {
   view: ViewMode
   scope3d: Scope3d
   lowWalls: boolean
+  look3d: Look3d
+  /** Raum, in dem man gerade im Rundgang steht (null = Übersicht) */
+  walkRoomId: string | null
   init: () => Promise<void>
   openHome: (id: string) => Promise<void>
   newHome: (name: string) => Promise<void>
@@ -49,6 +54,10 @@ interface State {
   setView: (v: ViewMode) => void
   setScope3d: (s: Scope3d) => void
   toggleLowWalls: () => void
+  setLook3d: (l: Look3d) => void
+  /** Rundgang in einem Raum starten (wechselt in die 3D-Ansicht) */
+  enterRoom: (roomId: string) => void
+  leaveWalk: () => void
   /** Grundriss-Foto als Vorlage der aktuellen Etage hinterlegen */
   loadUnderlay: (file: Blob) => Promise<void>
   /** Dialog „Raum aus Foto vermessen“ */
@@ -111,7 +120,7 @@ export const useStore = create<State>((set, get) => {
     persist()
   }
   const show = (home: Home) => {
-    set({ history: startHistory(home), floorId: home.floors[0].id, selection: null, tool: 'select' })
+    set({ history: startHistory(home), floorId: home.floors[0].id, selection: null, tool: 'select', walkRoomId: null })
     writePref(LAST_HOME_KEY, home.id)
   }
   const saveAndShow = async (home: Home) => {
@@ -132,6 +141,8 @@ export const useStore = create<State>((set, get) => {
     view: readPref<ViewMode>(VIEW_KEY, ['2d', '3d'], '2d'),
     scope3d: 'floor',
     lowWalls: false,
+    look3d: readPref<Look3d>('raumplaner.look3d', ['modern', 'clay'], 'modern'),
+    walkRoomId: null,
     photoOpen: false,
     setPhotoOpen: (photoOpen) => set({ photoOpen, view: photoOpen ? '2d' : get().view }),
 
@@ -187,7 +198,7 @@ export const useStore = create<State>((set, get) => {
     },
     setTool: (tool) => set({ tool, selection: tool === 'furniture' ? get().selection : null }),
     select: (selection) => set({ selection }),
-    setFloor: (floorId) => set({ floorId, selection: null }),
+    setFloor: (floorId) => set({ floorId, selection: null, walkRoomId: null }),
     addFloor() {
       const h = get().history
       if (!h) return
@@ -213,11 +224,17 @@ export const useStore = create<State>((set, get) => {
       set({ selection: { kind: 'furniture', id }, tool: 'select' })
     },
     setView(view) {
-      set({ view })
+      set({ view, walkRoomId: view === '2d' ? null : get().walkRoomId })
       writePref(VIEW_KEY, view)
     },
     setScope3d: (scope3d) => set({ scope3d }),
     toggleLowWalls: () => set({ lowWalls: !get().lowWalls }),
+    setLook3d(look3d) {
+      set({ look3d })
+      writePref('raumplaner.look3d', look3d)
+    },
+    enterRoom: (walkRoomId) => set({ walkRoomId, view: '3d', selection: null }),
+    leaveWalk: () => set({ walkRoomId: null }),
     async loadUnderlay(file) {
       const floorId = get().floorId
       if (!floorId) return

@@ -124,6 +124,9 @@ button.danger { color: var(--danger); }
 .plan .furn .base, .thumb .base { fill: var(--furn-base); }
 .plan .furn .soft, .thumb .soft { fill: var(--furn-soft); }
 .plan .furn .dark, .thumb .dark { fill: var(--furn-dark); }
+.plan .furn .accent, .thumb .accent { fill: light-dark(#7d97a6, #6b8494); }
+.plan .furn .glass, .thumb .glass { fill: light-dark(#d4e3ee, #3c4a55); }
+.plan .furn .light, .thumb .light { fill: light-dark(#fbf0d9, #6d6450); }
 .plan .furn.sel rect, .plan .furn.sel ellipse { stroke: var(--accent); stroke-width: 2; }
 .plan .furn.sel .base, .plan .furn.sel .soft, .plan .furn.sel .dark { fill: color-mix(in srgb, var(--accent) 22%, var(--room)); }
 .plan .opening .gap { stroke: var(--room); stroke-linecap: butt; }
@@ -149,7 +152,34 @@ button.danger { color: var(--danger); }
 .overlay-3d { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; pointer-events: none; }
 .overlay-3d > * { pointer-events: auto; box-shadow: var(--shadow); }
 .overlay-3d .seg { background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.label3d { padding: 3px 9px; border-radius: 999px; background: rgb(255 255 255 / .85); color: #2a2723; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 4px rgb(0 0 0 / .12); }
+.overlay-3d .seg.look { margin-left: auto; }
+.overlay-3d .chip { background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.overlay-3d .chip.solid { background: var(--ink); color: var(--panel); border-color: var(--ink); font-weight: 600; }
+.overlay-3d .here { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-weight: 650; font-size: 15px; color: var(--ink); }
+.view3d.walking canvas { cursor: grab; }
+.view3d.walking canvas:active { cursor: grabbing; }
+.labels3d { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.labels3d .label3d { position: absolute; left: 0; top: 0; visibility: hidden; }
+button.label3d { min-height: 0; padding: 4px 10px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .9); color: #2a2723; font-size: 12px; font-weight: 650; white-space: nowrap; pointer-events: auto; cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / .16); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: background .15s; }
+button.label3d:hover { background: #fff; }
+button.label3d span { color: var(--accent); margin-left: 2px; }
+.room-strip { position: absolute; left: 12px; right: 12px; bottom: 58px; display: flex; gap: 6px; justify-content: center; overflow-x: auto; scrollbar-width: none; pointer-events: none; padding: 4px; }
+.room-strip::-webkit-scrollbar { display: none; }
+.room-strip .chip { flex: none; pointer-events: auto; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: var(--shadow); font-weight: 550; }
+.room-strip .chip:hover { background: var(--panel); color: var(--accent); }
+.minimap { position: absolute; top: 60px; right: 12px; width: min(220px, 34vw); max-height: 40%; padding: 8px; border-radius: 14px; background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--shadow); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.minimap .mm-room { fill: var(--room); stroke: none; cursor: pointer; transition: fill .15s; }
+.minimap .mm-room:hover { fill: color-mix(in srgb, var(--accent) 14%, var(--room)); }
+.minimap .mm-room.on { fill: color-mix(in srgb, var(--accent) 24%, var(--room)); }
+.minimap .mm-wall { stroke: var(--wall); stroke-linecap: square; pointer-events: none; }
+.minimap .mm-cone { fill: color-mix(in srgb, var(--accent) 35%, transparent); pointer-events: none; }
+.minimap .mm-me { fill: var(--accent); stroke: #fff; stroke-width: .07; pointer-events: none; }
+.joystick { position: absolute; left: 18px; bottom: 18px; width: 120px; height: 120px; border-radius: 50%; background: color-mix(in srgb, var(--panel) 45%, transparent); border: 1px solid color-mix(in srgb, #fff 55%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: var(--shadow); touch-action: none; display: grid; place-items: center; }
+.joystick .knob { width: 52px; height: 52px; border-radius: 50%; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 3px 10px rgb(0 0 0 / .22); pointer-events: none; }
+@media (pointer: fine) { .joystick { display: none; } }
+.view3d .fade { position: absolute; inset: 0; background: #f4f1ec; pointer-events: none; animation: fade-out .55s ease-out forwards; }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Seitenleiste */
 .side { grid-area: side; background: var(--paper); border-left: 1px solid var(--line); overflow-y: auto; padding: 18px 16px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
@@ -248,7 +278,11 @@ button.wide { width: 100%; min-height: 44px; }
   .side:not(.open) { max-height: 52px; overflow: hidden; padding-block: 12px; }
   .side:not(.open) h2 { font-size: 16px; }
   .inspector h2, .library h2 { font-size: 17px; margin-bottom: 10px; }
-  .label3d { font-size: 10px; padding: 2px 6px; }
+  button.label3d { font-size: 11px; padding: 3px 8px; }
+  .room-strip { bottom: 8px; justify-content: flex-start; }
+  .minimap { top: 96px; right: 8px; width: 38vw; }
+  .joystick { left: 12px; bottom: 12px; width: 110px; height: 110px; }
+  .overlay-3d .here { min-height: 34px; font-size: 14px; padding: 0 10px; }
   .overlay-3d { top: 8px; left: 8px; right: 8px; gap: 6px; }
   .overlay-3d .seg button, .overlay-3d .chip { min-height: 34px; padding: 0 10px; font-size: 13px; }
   .rail { flex-direction: row; justify-content: space-around; border-right: 0; border-top: 1px solid var(--line); padding: 6px 6px max(6px, env(safe-area-inset-bottom)); gap: 2px; }
