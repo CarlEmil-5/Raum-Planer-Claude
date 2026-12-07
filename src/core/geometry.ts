@@ -1,0 +1,89 @@
+import type { Vec2 } from './model'
+
+export const dist = (p: Vec2, q: Vec2): number => Math.hypot(q.x - p.x, q.y - p.y)
+
+export const snapToGrid = (p: Vec2, step: number): Vec2 => ({
+  x: Math.round(p.x / step) * step,
+  y: Math.round(p.y / step) * step,
+})
+
+/** Rastet auf den nächsten Punkt ein, wenn er näher als die Toleranz liegt. */
+export function snapToPoints(p: Vec2, points: readonly Vec2[], tolerance: number): Vec2 | null {
+  let best: Vec2 | null = null
+  let bestD = tolerance
+  for (const q of points) {
+    const d = dist(p, q)
+    if (d <= bestD) {
+      best = q
+      bestD = d
+    }
+  }
+  return best
+}
+
+/** Begrenzt die Richtung von a nach p auf Vielfache von stepDeg (z. B. 45°), Länge bleibt erhalten. */
+export function snapAngle(a: Vec2, p: Vec2, stepDeg = 45): Vec2 {
+  const len = dist(a, p)
+  if (len === 0) return p
+  const step = (stepDeg * Math.PI) / 180
+  const ang = Math.round(Math.atan2(p.y - a.y, p.x - a.x) / step) * step
+  return { x: a.x + Math.cos(ang) * len, y: a.y + Math.sin(ang) * len }
+}
+
+/** Verschiebt b so, dass die Strecke a→b die gewünschte Länge hat. Richtung bleibt gleich. */
+export function setLength(a: Vec2, b: Vec2, length: number): Vec2 {
+  const len = dist(a, b)
+  if (len === 0) return { x: a.x + length, y: a.y }
+  const k = length / len
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }
+}
+
+/** Fläche eines Polygons in m² (Gaußsche Trapezformel), immer positiv. */
+export function polygonArea(poly: readonly Vec2[]): number {
+  let s = 0
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]
+    const q = poly[(i + 1) % poly.length]
+    s += p.x * q.y - q.x * p.y
+  }
+  return Math.abs(s) / 2
+}
+
+export function centroid(poly: readonly Vec2[]): Vec2 {
+  const n = poly.length
+  return {
+    x: poly.reduce((s, p) => s + p.x, 0) / n,
+    y: poly.reduce((s, p) => s + p.y, 0) / n,
+  }
+}
+
+/** Kürzester Abstand von p zur Strecke a–b. */
+export function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const l2 = dx * dx + dy * dy
+  if (l2 === 0) return dist(p, a)
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2))
+  return dist(p, { x: a.x + t * dx, y: a.y + t * dy })
+}
+
+/** Längenangabe für die Anzeige: unter 10 m in cm, sonst in m mit zwei Nachkommastellen. */
+export function formatLength(m: number): string {
+  if (Math.abs(m) < 10) return `${Math.round(m * 100)} cm`
+  return `${m.toFixed(2).replace('.', ',')} m`
+}
+
+export function formatArea(m2: number): string {
+  return `${m2.toFixed(2).replace('.', ',')} m²`
+}
+
+/** Liegt p im Polygon? (Strahlverfahren) */
+export function pointInPolygon(p: Vec2, poly: readonly Vec2[]): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]
+    const b = poly[j]
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}

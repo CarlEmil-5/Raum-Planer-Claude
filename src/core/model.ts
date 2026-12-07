@@ -1,0 +1,143 @@
+import { z } from 'zod'
+
+/**
+ * Datenmodell der App. Alle Längen in Metern, alle Winkel in Grad.
+ * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
+ */
+
+export const SCHEMA_VERSION = 1
+
+export const Vec2 = z.object({ x: z.number(), y: z.number() })
+export type Vec2 = z.infer<typeof Vec2>
+
+const Id = z.string().min(1)
+
+export const Wall = z.object({
+  id: Id,
+  a: Vec2,
+  b: Vec2,
+  /** Wandstärke in m */
+  thickness: z.number().positive(),
+  /** Wandhöhe in m */
+  height: z.number().positive(),
+})
+export type Wall = z.infer<typeof Wall>
+
+export const OpeningKind = z.enum(['door', 'window', 'opening'])
+export const Opening = z.object({
+  id: Id,
+  wallId: Id,
+  kind: OpeningKind,
+  /** Abstand vom Wandanfang (Punkt a) bis zur Mitte der Öffnung, in m */
+  offset: z.number().nonnegative(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  /** Brüstungshöhe, bei Türen 0 */
+  sill: z.number().nonnegative(),
+})
+export type Opening = z.infer<typeof Opening>
+
+export const Room = z.object({
+  id: Id,
+  name: z.string(),
+  /** Umriss als geschlossenes Polygon (letzter Punkt wird nicht wiederholt) */
+  polygon: z.array(Vec2).min(3),
+})
+export type Room = z.infer<typeof Room>
+
+export const Furniture = z.object({
+  id: Id,
+  name: z.string(),
+  /** Bibliotheksform, z. B. "sofa", "bed", "table", "box" */
+  shape: z.string(),
+  position: Vec2,
+  rotation: z.number(),
+  size: z.object({ w: z.number().positive(), d: z.number().positive(), h: z.number().positive() }),
+  note: z.string().default(''),
+})
+export type Furniture = z.infer<typeof Furniture>
+
+export const FixtureKind = z.enum(['switch', 'socket', 'light_outlet', 'blind', 'network'])
+export type FixtureKind = z.infer<typeof FixtureKind>
+
+/** Verknüpfung eines Elements mit einem echten Gerät. Provider-neutral, damit weitere Adapter dazukommen. */
+export const DeviceLink = z.object({
+  provider: z.enum(['home_assistant', 'homekit', 'matter', 'demo']),
+  /** z. B. "light.wohnzimmer" bei Home Assistant */
+  ref: z.string().min(1),
+})
+export type DeviceLink = z.infer<typeof DeviceLink>
+
+export const Fixture = z.object({
+  id: Id,
+  kind: FixtureKind,
+  name: z.string(),
+  position: Vec2,
+  /** Montagehöhe über Fußboden in m */
+  mountHeight: z.number().nonnegative(),
+  wallId: Id.optional(),
+  device: DeviceLink.optional(),
+})
+export type Fixture = z.infer<typeof Fixture>
+
+export const Floor = z.object({
+  id: Id,
+  name: z.string(),
+  /** Reihenfolge, 0 = Erdgeschoss, -1 = Keller */
+  level: z.number().int(),
+  /** Höhe des Fußbodens über Erdgeschoss in m */
+  elevation: z.number(),
+  walls: z.array(Wall),
+  openings: z.array(Opening),
+  rooms: z.array(Room),
+  furniture: z.array(Furniture),
+  fixtures: z.array(Fixture),
+})
+export type Floor = z.infer<typeof Floor>
+
+export const Home = z.object({
+  id: Id,
+  name: z.string(),
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  floors: z.array(Floor).min(1),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  /** Wird bei jeder Änderung erhöht, Grundlage für den späteren Sync */
+  revision: z.number().int().nonnegative(),
+})
+export type Home = z.infer<typeof Home>
+
+export const DEFAULTS = {
+  wallThickness: 0.12,
+  wallHeight: 2.5,
+  floorHeight: 2.75,
+} as const
+
+export const newId = (): string => crypto.randomUUID()
+
+export function createFloor(name: string, level: number): Floor {
+  return {
+    id: newId(),
+    name,
+    level,
+    elevation: level * DEFAULTS.floorHeight,
+    walls: [],
+    openings: [],
+    rooms: [],
+    furniture: [],
+    fixtures: [],
+  }
+}
+
+export function createHome(name: string, now = new Date()): Home {
+  const stamp = now.toISOString()
+  return {
+    id: newId(),
+    name,
+    schemaVersion: SCHEMA_VERSION,
+    floors: [createFloor('Erdgeschoss', 0)],
+    createdAt: stamp,
+    updatedAt: stamp,
+    revision: 0,
+  }
+}
