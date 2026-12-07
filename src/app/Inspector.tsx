@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addFurniture, renameRoom, setWallLength, updateFurniture, updateOpening, updateWall } from '../core/commands'
 import { dist, formatArea, polygonArea } from '../core/geometry'
 import { newId, type Floor } from '../core/model'
+import { FitPanel } from '../features/fit-check/FitPanel'
 import { UnderlayPanel } from '../features/underlay/UnderlayPanel'
 import { Icon } from './icons'
 import { useStore } from './store'
@@ -55,6 +56,7 @@ export function Inspector({ floor }: { floor: Floor }) {
           <dd>{formatArea(area)}</dd>
         </dl>
         <p className="hint">Tippe eine Wand, einen Raum, eine Tür oder ein Möbel an, um Maße und Namen zu ändern.</p>
+        <FitPanel floor={floor} />
         <UnderlayPanel floor={floor} />
       </section>
     )
@@ -123,6 +125,7 @@ export function Inspector({ floor }: { floor: Floor }) {
         {o.kind === 'window' && <CmInput key={k('s', o.sill)} label="Brüstungshöhe" value={o.sill} min={0} onCommit={(m) => dispatch(updateOpening(floor.id, o.id, { sill: m }))} />}
         <CmInput key={k('o', o.offset)} label="Abstand Wandanfang bis Kante" value={o.offset - o.width / 2} min={0} onCommit={(m) => dispatch(updateOpening(floor.id, o.id, { offset: m + o.width / 2 }))} />
         <p className="hint">Im Plan lässt sich die Öffnung entlang der Wand ziehen.</p>
+        <FitPanel floor={floor} openingId={o.id} />
         <button type="button" className="danger" onClick={deleteSelection}>
           <Icon name="trash" size={18} /> {title} entfernen
         </button>
@@ -138,6 +141,7 @@ export function Inspector({ floor }: { floor: Floor }) {
     const rot = (d: number) => set({ rotation: (((f.rotation + d) % 360) + 360) % 360 })
     return (
       <section className="inspector">
+        <FitPanel floor={floor} furnitureId={f.id} />
         <label className="field">
           <span>Name</span>
           <input key={f.id + f.name} defaultValue={f.name} onBlur={(e) => e.target.value.trim() && e.target.value !== f.name && set({ name: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
