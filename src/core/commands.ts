@@ -1,4 +1,4 @@
-import { DEFAULTS, createFloor, newId, type Floor, type Furniture, type Home, type Opening, type Vec2, type Wall } from './model'
+import { DEFAULTS, createFloor, newId, type Floor, type Furniture, type Home, type Opening, type Underlay, type Vec2, type Wall } from './model'
 import { dist, samePoint, setLength } from './geometry'
 
 /**
@@ -149,6 +149,41 @@ export const updateFurniture = (floorId: string, id: string, patch: Partial<Omit
   run: (h) =>
     updateFloor(h, floorId, (f) => ({ ...f, furniture: f.furniture.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
 })
+
+export const setUnderlay = (floorId: string, underlay: Underlay | undefined): Command => ({
+  label: underlay ? 'Vorlage einfügen' : 'Vorlage entfernen',
+  run: (h) => updateFloor(h, floorId, (f) => ({ ...f, underlay })),
+})
+
+export const updateUnderlay = (floorId: string, patch: Partial<Omit<Underlay, 'assetId'>>): Command => ({
+  label: 'Vorlage ändern',
+  run: (h) => updateFloor(h, floorId, (f) => (f.underlay ? { ...f, underlay: { ...f.underlay, ...patch } } : f)),
+})
+
+/**
+ * Setzt den Maßstab der Vorlage: Die Strecke p1–p2 (im Plan) soll in Wirklichkeit realLength Meter lang sein.
+ * Das Bild wird um p1 skaliert, p1 bleibt also an seinem Platz.
+ */
+export function calibrateUnderlay(floorId: string, p1: Vec2, p2: Vec2, realLength: number): Command {
+  return {
+    label: 'Maßstab setzen',
+    run: (h) =>
+      updateFloor(h, floorId, (f) => {
+        const u = f.underlay
+        const d = dist(p1, p2)
+        if (!u || d < 1e-9 || realLength <= 0) return f
+        const k = realLength / d
+        return {
+          ...f,
+          underlay: {
+            ...u,
+            metersPerPx: u.metersPerPx * k,
+            origin: { x: p1.x + (u.origin.x - p1.x) * k, y: p1.y + (u.origin.y - p1.y) * k },
+          },
+        }
+      }),
+  }
+}
 
 export const addFloor = (name: string, level: number, floor = createFloor(name, level)): Command => ({
   label: 'Etage hinzufügen',

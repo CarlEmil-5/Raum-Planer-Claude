@@ -110,7 +110,7 @@ export function App() {
     )
   }
 
-  const active = TOOLS.find((t) => t.id === s.tool)!
+  const active = TOOLS.find((t) => t.id === s.tool)
   const is3d = s.view === '3d'
 
   return (
@@ -200,7 +200,7 @@ export function App() {
         ) : (
           <>
             <PlanEditor key={floor.id} floor={floor} />
-            <p className="tip">{active.hint}</p>
+            {active && <p className="tip">{active.hint}</p>}
           </>
         )}
       </main>

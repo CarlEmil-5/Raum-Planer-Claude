@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
  */
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() })
 export type Vec2 = z.infer<typeof Vec2>
@@ -80,6 +80,21 @@ export const Fixture = z.object({
 })
 export type Fixture = z.infer<typeof Fixture>
 
+/** Grundriss-Foto als Vorlage zum Nachzeichnen. Das Bild selbst liegt getrennt im Speicher (assetId). */
+export const Underlay = z.object({
+  assetId: Id,
+  /** Lage der linken oberen Bildecke im Plan, in m */
+  origin: Vec2,
+  /** Maßstab: Meter pro Bildpixel */
+  metersPerPx: z.number().positive(),
+  /** Bildgröße in Pixeln */
+  width: z.number().positive(),
+  height: z.number().positive(),
+  opacity: z.number().min(0).max(1),
+  visible: z.boolean(),
+})
+export type Underlay = z.infer<typeof Underlay>
+
 export const Floor = z.object({
   id: Id,
   name: z.string(),
@@ -92,6 +107,7 @@ export const Floor = z.object({
   rooms: z.array(Room),
   furniture: z.array(Furniture),
   fixtures: z.array(Fixture),
+  underlay: Underlay.optional(),
 })
 export type Floor = z.infer<typeof Floor>
 

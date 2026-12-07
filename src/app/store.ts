@@ -1,13 +1,15 @@
 import { create } from 'zustand'
 import type { CatalogItem } from '../core/catalog'
-import { addFloor, addFurniture, deleteElement, type Command, type ElementKind } from '../core/commands'
+import { addFloor, addFurniture, deleteElement, setUnderlay, type Command, type ElementKind } from '../core/commands'
 import { bounds, centroid, polygonArea } from '../core/geometry'
 import { exec, redo, startHistory, undo, type History } from '../core/history'
 import { createHome, newId, type Floor, type Home, type Vec2 } from '../core/model'
 import { createSampleHome } from '../core/sample'
+import { prepareImage } from './image'
 import { createLocalRepository, createMemoryRepository, type HomeRepository, type HomeSummary } from '../infra/storage'
 
-export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'furniture'
+/** calibrate und underlay sind Hilfswerkzeuge für die Grundriss-Vorlage (aus dem Inspector gestartet) */
+export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'furniture' | 'calibrate' | 'underlay'
 export type ViewMode = '2d' | '3d'
 /** Ausschnitt der 3D-Ansicht: ganzes Haus, aktuelle Etage oder ausgewählter Raum */
 export type Scope3d = 'house' | 'floor' | 'room'
@@ -47,6 +49,8 @@ interface State {
   setView: (v: ViewMode) => void
   setScope3d: (s: Scope3d) => void
   toggleLowWalls: () => void
+  /** Grundriss-Foto als Vorlage der aktuellen Etage hinterlegen */
+  loadUnderlay: (file: Blob) => Promise<void>
 }
 
 const LAST_HOME_KEY = 'raumplaner.lastHome'
@@ -209,6 +213,15 @@ export const useStore = create<State>((set, get) => {
     },
     setScope3d: (scope3d) => set({ scope3d }),
     toggleLowWalls: () => set({ lowWalls: !get().lowWalls }),
+    async loadUnderlay(file) {
+      const floorId = get().floorId
+      if (!floorId) return
+      const { blob, width, height } = await prepareImage(file)
+      const assetId = await get().repo.putAsset(blob)
+      // Erste Annahme: Bild ist 12 m breit. Der echte Maßstab kommt über „Maßstab setzen“.
+      get().dispatch(setUnderlay(floorId, { assetId, origin: { x: 0, y: 0 }, metersPerPx: 12 / width, width, height, opacity: 0.6, visible: true }))
+      set({ tool: 'calibrate', selection: null, view: '2d' })
+    },
   }
 })
 

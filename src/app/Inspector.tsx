@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addFurniture, renameRoom, setWallLength, updateFurniture, updateOpening, updateWall } from '../core/commands'
 import { dist, formatArea, polygonArea } from '../core/geometry'
 import { newId, type Floor } from '../core/model'
+import { UnderlayPanel } from '../features/underlay/UnderlayPanel'
 import { Icon } from './icons'
 import { useStore } from './store'
 
@@ -54,6 +55,7 @@ export function Inspector({ floor }: { floor: Floor }) {
           <dd>{formatArea(area)}</dd>
         </dl>
         <p className="hint">Tippe eine Wand, einen Raum, eine Tür oder ein Möbel an, um Maße und Namen zu ändern.</p>
+        <UnderlayPanel floor={floor} />
       </section>
     )
   }

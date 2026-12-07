@@ -21,6 +21,12 @@ Phase 2 (3D-Raumplaner):
 - iPhone und iPad: Zwei-Finger-Zoom, Tippen statt Klicken, Werkzeugleiste unten
 - Beispielwohnung zum Ausprobieren
 
+Phase 3, Schritt 1 (Grundriss-Foto):
+
+- Foto oder Screenshot eines Grundrisses pro Etage hinterlegen (wird verkleinert und getrennt gespeichert)
+- Maßstab über zwei Punkte und eine bekannte Länge setzen, Bild verschieben, Deckkraft, ein-/ausblenden
+- Darauf Wände und Räume nachzeichnen
+
 ## Bedienung
 
 | Aktion | Mac |
