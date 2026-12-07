@@ -21,6 +21,8 @@ const paths: Record<string, string> = {
   layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
   focus: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z',
   walls: 'M3 20h18M5 20v-6h4v6M10 20v-9h4v9M15 20v-4h4v4',
+  measure: 'M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2',
+  share: 'M12 3v12M7 8l5-5 5 5M5 13v6h14v-6',
 }
 
 export function Icon({ name, size = 20 }: { name: keyof typeof paths | string; size?: number }) {

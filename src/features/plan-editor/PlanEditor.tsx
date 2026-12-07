@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { checkFitCached } from '../../core/fit'
+import { measureTargets, pathLength, snapMeasure } from '../../core/measure'
 import { footprint, furnitureParts } from '../../core/catalog'
 import { addOpening, addRoom, addWall, calibrateUnderlay, clampOpening, moveVertex, moveVertexInFloor, updateFurniture, updateOpening, updateUnderlay } from '../../core/commands'
 import {
@@ -161,6 +162,11 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     return pts
   }, [floor, draft])
 
+  const targets = useMemo(() => (tool === 'measure' ? measureTargets(floor) : null), [tool, floor])
+  /** Messen: an Ecken und Kanten fangen, Alt misst frei */
+  const measureAt = (raw: Vec2, alt: boolean) => (targets && !alt ? snapMeasure(raw, targets, SNAP_PX / view.scale).point : raw)
+  const cursorAt = (raw: Vec2, alt: boolean) => (tool === 'wall' || tool === 'room' ? snap(raw, alt) : tool === 'measure' ? measureAt(raw, alt) : raw)
+
   /** Fang: erst an vorhandene Punkte, sonst Winkel (ohne Alt) und Raster. */
   const snap = (raw: Vec2, alt: boolean, exclude?: Vec2): Vec2 => {
     const hit = snapToPoints(raw, exclude ? snapPoints.filter((p) => !samePoint(p, exclude)) : snapPoints, SNAP_PX / view.scale)
@@ -240,6 +246,10 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       select({ kind: 'opening', id })
       return
     }
+    if (tool === 'measure') {
+      setDraft([...draft, measureAt(raw, alt)])
+      return
+    }
     if (tool === 'calibrate') {
       if (draft.length < 2) setDraft([...draft, snapToPoints(raw, snapPoints, SNAP_PX / view.scale) ?? raw])
       return
@@ -317,7 +327,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     // Zeichenwerkzeuge: Maus sofort, Touch erst beim Loslassen (damit Zoomen mit zwei Fingern nichts zeichnet)
     if (e.pointerType === 'touch') {
       pendingTap.current = { id: e.pointerId, x: e.clientX, y: e.clientY, alt: false }
-      setCursor(tool === 'wall' || tool === 'room' ? snap(raw, false) : raw)
+      setCursor(cursorAt(raw, false))
       return
     }
     primaryAction(e.clientX, e.clientY, e.altKey)
@@ -366,7 +376,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       }
       return
     }
-    setCursor(tool === 'wall' || tool === 'room' ? snap(raw, e.altKey) : raw)
+    setCursor(cursorAt(raw, e.altKey))
   }
 
   const onPointerUp = (e: React.PointerEvent) => {
@@ -641,7 +651,30 @@ export function PlanEditor({ floor }: { floor: Floor }) {
           return <circle key={i} className="handle" cx={sx(at.x)} cy={sy(at.y)} r={7} />
         })}
 
-        {draft.length > 0 && (
+        {tool === 'measure' && draft.length > 0 && (
+          <g className="measure">
+            {[...draft, ...(cursor ? [cursor] : [])].slice(1).map((p, i, arr) => {
+              const a = i === 0 ? draft[0] : arr[i - 1]
+              const live = i >= draft.length - 1
+              const len = dist(a, p)
+              if (len < 0.005) return null
+              const ang = (Math.atan2(p.y - a.y, p.x - a.x) * 180) / Math.PI
+              const up = ang > 90 || ang < -90 ? ang + 180 : ang
+              return (
+                <g key={i} className={live ? 'seg live' : 'seg'}>
+                  <line x1={sx(a.x)} y1={sy(a.y)} x2={sx(p.x)} y2={sy(p.y)} />
+                  <text transform={`translate(${sx((a.x + p.x) / 2)} ${sy((a.y + p.y) / 2)}) rotate(${up}) translate(0 -8)`}>{formatLength(len)}</text>
+                </g>
+              )
+            })}
+            {draft.map((p, i) => (
+              <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={4} />
+            ))}
+          </g>
+        )}
+        {cursor && tool === 'measure' && <circle className="cursor measure-cursor" cx={sx(cursor.x)} cy={sy(cursor.y)} r={5} />}
+
+        {draft.length > 0 && tool !== 'measure' && (
           <g className="draft">
             {(tool === 'room' || tool === 'calibrate') && draft.length > 1 && <polyline points={[...draft, ...(cursor ? [cursor] : [])].map(pt).join(' ')} />}
             {last && cursor && !(tool === 'calibrate' && draft.length >= 2) && (
@@ -710,7 +743,28 @@ export function PlanEditor({ floor }: { floor: Floor }) {
         </div>
       )}
 
-      {draft.length > 0 && tool !== 'calibrate' && (
+      {tool === 'measure' && (
+        <div className="draft-bar measure-bar" aria-live="polite">
+          {draft.length === 0 ? (
+            <span>Messen: Startpunkt antippen</span>
+          ) : (
+            <span>
+              Gesamt <strong>{formatLength(pathLength(draft))}</strong>
+              {draft.length > 2 ? ` · ${draft.length - 1} Strecken` : ''}
+            </span>
+          )}
+          {draft.length > 0 && (
+            <button type="button" className="small" onClick={() => setDraft([])}>
+              Neu
+            </button>
+          )}
+          <button type="button" className="primary small" onClick={() => setTool('select')}>
+            Fertig
+          </button>
+        </div>
+      )}
+
+      {draft.length > 0 && tool !== 'calibrate' && tool !== 'measure' && (
         <div className="draft-bar">
           <span>{tool === 'wall' ? 'Wandkette' : `${draft.length} Ecken`}</span>
           {tool === 'room' && (

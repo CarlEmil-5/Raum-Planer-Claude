@@ -9,7 +9,7 @@ import { prepareImage } from './image'
 import { createLocalRepository, createMemoryRepository, type HomeRepository, type HomeSummary } from '../infra/storage'
 
 /** calibrate und underlay sind Hilfswerkzeuge für die Grundriss-Vorlage (aus dem Inspector gestartet) */
-export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'furniture' | 'calibrate' | 'underlay'
+export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'furniture' | 'measure' | 'calibrate' | 'underlay'
 export type ViewMode = '2d' | '3d'
 /** Ausschnitt der 3D-Übersicht: ganzes Haus oder aktuelle Etage */
 export type Scope3d = 'house' | 'floor'
