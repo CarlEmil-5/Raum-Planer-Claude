@@ -1,0 +1,167 @@
+import * as THREE from 'three'
+import type { Tone } from '../../core/catalog'
+
+/**
+ * Materialien für die moderne 3D-Ansicht. Texturen werden im Browser gezeichnet (keine Downloads,
+ * funktioniert offline). Eine Texturkachel entspricht TILE Metern, die UVs der Böden sind in Metern.
+ */
+
+export interface Finish {
+  color: string
+  roughness: number
+  metalness?: number
+  /** Leuchtet selbst (Lampenschirme) */
+  emissive?: string
+  emissiveIntensity?: number
+  opacity?: number
+  /** Kanten abrunden (Polster, Matratzen) */
+  rounded?: boolean
+}
+
+const WOOD = { color: '#b79a7c', roughness: 0.55 }
+const OAK_LIGHT = { color: '#d6c4a8', roughness: 0.6 }
+const BLACK = { color: '#2b2b2e', roughness: 0.45, metalness: 0.2 }
+const WHITE_LACQUER = { color: '#f3f1ed', roughness: 0.32 }
+const CERAMIC = { color: '#fbfbf9', roughness: 0.12 }
+const SHADE: Finish = { color: '#fbf3e3', roughness: 0.8, emissive: '#ffd9a0', emissiveIntensity: 0.9 }
+const GLASS: Finish = { color: '#dfe9f1', roughness: 0.04, metalness: 0.9, opacity: 0.9 }
+const ACCENTS = ['#5b7a8c', '#b5653f', '#7d8a5a', '#c9a45c', '#8b5e6e']
+
+/** Farbe und Oberfläche je Möbelform und Materialrolle */
+const PALETTE: Record<string, Partial<Record<Tone, Finish>>> = {
+  sofa: { base: { color: '#8d939a', roughness: 0.95 }, soft: { color: '#a3a8ae', roughness: 1, rounded: true }, dark: { color: '#7b8188', roughness: 0.95, rounded: true } },
+  armchair: { base: { color: '#b98a5e', roughness: 0.7 }, soft: { color: '#c99a6c', roughness: 0.75, rounded: true }, dark: { color: '#a77a50', roughness: 0.7, rounded: true } },
+  bed: { base: OAK_LIGHT, soft: { color: '#f6f3ee', roughness: 1, rounded: true }, dark: { color: '#7f8d99', roughness: 0.95, rounded: true } },
+  table: { soft: WOOD, dark: BLACK },
+  desk: { soft: OAK_LIGHT, dark: BLACK },
+  'round-table': { soft: WOOD, dark: BLACK },
+  chair: { soft: { color: '#d9cdbd', roughness: 0.9, rounded: true }, dark: BLACK, base: WOOD },
+  shelf: { base: WOOD, soft: WOOD, dark: { color: '#ece6dc', roughness: 0.9 } },
+  wardrobe: { base: WHITE_LACQUER, soft: { color: '#f7f5f1', roughness: 0.3 } },
+  sideboard: { base: WOOD, soft: WOOD, dark: BLACK },
+  tv: { dark: { color: '#121214', roughness: 0.2, metalness: 0.3 } },
+  'tv-wall': { dark: { color: '#121214', roughness: 0.15, metalness: 0.4 } },
+  rug: { soft: { color: '#d8cfbf', roughness: 1 } },
+  lamp: { dark: BLACK, light: SHADE },
+  pendant: { dark: BLACK, light: { ...SHADE, color: '#2e3a3a', emissiveIntensity: 0.25 } },
+  'bedside-lamp': { base: CERAMIC, light: SHADE },
+  'desk-lamp': { dark: BLACK, light: SHADE },
+  counter: { base: WHITE_LACQUER, soft: { color: '#3a3a3c', roughness: 0.35 }, dark: BLACK },
+  stove: { base: WHITE_LACQUER, dark: { color: '#151517', roughness: 0.1, metalness: 0.3 }, soft: { color: '#3c3c3e', roughness: 0.5 } },
+  'kitchen-sink': { base: WHITE_LACQUER, soft: { color: '#3a3a3c', roughness: 0.35 }, dark: { color: '#b9bcc0', roughness: 0.2, metalness: 0.8 } },
+  tall: { base: { color: '#e9eaeb', roughness: 0.25, metalness: 0.2 }, soft: { color: '#eef0f1', roughness: 0.2, metalness: 0.2 } },
+  'wall-cabinet': { base: WHITE_LACQUER },
+  bathtub: { base: CERAMIC, dark: CERAMIC },
+  shower: { soft: { color: '#e9eef2', roughness: 0.05, metalness: 0.6, opacity: 0.35 } },
+  toilet: { base: CERAMIC, soft: CERAMIC },
+  washbasin: { base: CERAMIC, soft: CERAMIC },
+  plant: { dark: { color: '#c9b49a', roughness: 0.8 }, soft: { color: '#58834f', roughness: 0.9 } },
+  'table-plant': { base: CERAMIC, accent: { color: '#5f8f55', roughness: 0.9 } },
+  curtain: { soft: { color: '#ebe4d8', roughness: 1 }, dark: BLACK },
+  art: { dark: { color: '#2f2f31', roughness: 0.5 }, accent: { color: '#c7a27c', roughness: 0.8 } },
+  monitor: { dark: { color: '#1a1a1c', roughness: 0.25, metalness: 0.3 } },
+  mirror: { glass: GLASS },
+}
+
+const DEFAULT: Record<Tone, Finish> = {
+  base: { color: '#d6cbbd', roughness: 0.8 },
+  soft: { color: '#efe9e0', roughness: 0.85 },
+  dark: { color: '#8f8576', roughness: 0.7 },
+  accent: { color: ACCENTS[0], roughness: 0.8 },
+  glass: GLASS,
+  light: SHADE,
+}
+
+/** Oberfläche eines Möbelteils. index streut die Akzentfarben (z. B. Buchrücken). */
+export function finishFor(shape: string, tone: Tone, index = 0): Finish {
+  if (tone === 'accent' && shape === 'shelf') return { color: ACCENTS[index % ACCENTS.length], roughness: 0.85 }
+  return PALETTE[shape]?.[tone] ?? DEFAULT[tone]
+}
+
+export const SURFACES = {
+  wall: { color: '#f3f0eb', roughness: 0.92 },
+  ceiling: { color: '#fbfaf8', roughness: 0.95 },
+  baseboard: { color: '#fbfaf8', roughness: 0.4 },
+  frame: { color: '#f7f7f5', roughness: 0.35 },
+  door: { color: '#f5f3ef', roughness: 0.35 },
+  handle: { color: '#9a9ea3', roughness: 0.25, metalness: 0.9 },
+  glass: { color: '#cfe3f2', roughness: 0.03, metalness: 0.1, opacity: 0.18 },
+  ground: { color: '#e7e2da', roughness: 1 },
+} as const
+
+export const TILE = 1.2
+
+let woodTex: THREE.Texture | null = null
+let tileTex: THREE.Texture | null = null
+
+function canvasTexture(draw: (g: CanvasRenderingContext2D, s: number) => void, size = 1024): THREE.Texture {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  draw(g, size)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(1 / TILE, 1 / TILE)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** Eichendielen: 6 Dielen pro Kachel, versetzte Stöße, feine Maserung */
+export function woodTexture(): THREE.Texture {
+  if (woodTex) return woodTex
+  woodTex = canvasTexture((g, s) => {
+    const rows = 6
+    const rh = s / rows
+    let seed = 7
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let r = 0; r < rows; r++) {
+      const offset = rnd() * s
+      for (let k = -1; k < 2; k++) {
+        const x0 = offset + k * s * 0.9
+        const shade = 0.9 + rnd() * 0.18
+        const base = [192 * shade, 163 * shade, 130 * shade]
+        g.fillStyle = `rgb(${base.map((v) => Math.round(v)).join(',')})`
+        g.fillRect(x0, r * rh, s * 0.9, rh)
+        // Maserung
+        for (let i = 0; i < 26; i++) {
+          const y = r * rh + rnd() * rh
+          g.strokeStyle = `rgba(90,60,30,${0.05 + rnd() * 0.08})`
+          g.lineWidth = 1 + rnd() * 2
+          g.beginPath()
+          g.moveTo(x0, y)
+          g.bezierCurveTo(x0 + s * 0.3, y + (rnd() - 0.5) * 8, x0 + s * 0.6, y + (rnd() - 0.5) * 8, x0 + s * 0.9, y)
+          g.stroke()
+        }
+        g.fillStyle = 'rgba(60,40,20,0.35)'
+        g.fillRect(x0, r * rh, 2, rh)
+      }
+      g.fillStyle = 'rgba(60,40,20,0.3)'
+      g.fillRect(0, r * rh, s, 2)
+    }
+  })
+  return woodTex
+}
+
+/** Helle Fliesen 30 × 60 cm mit Fugen */
+export function tileTexture(): THREE.Texture {
+  if (tileTex) return tileTex
+  tileTex = canvasTexture((g, s) => {
+    g.fillStyle = '#d9d6d0'
+    g.fillRect(0, 0, s, s)
+    const cols = 2
+    const rows = 4
+    let seed = 3
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const v = 226 + Math.round(rnd() * 10)
+        g.fillStyle = `rgb(${v},${v - 2},${v - 6})`
+        g.fillRect((c * s) / cols + 3, (r * s) / rows + 3, s / cols - 6, s / rows - 6)
+      }
+  })
+  return tileTex
+}
+
+/** Bodenbelag nach Raumname: Bad, WC, Küche, Flur gefliest, sonst Holz */
+export const floorKind = (roomName: string): 'tiles' | 'wood' => (/bad|wc|dusche|küche|kueche|flur|diele|hwr|keller/i.test(roomName) ? 'tiles' : 'wood')
