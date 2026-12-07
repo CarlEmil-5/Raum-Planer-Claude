@@ -1,13 +1,35 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { updateFurniture } from '../core/commands'
 import { PlanEditor } from '../features/plan-editor/PlanEditor'
+import { Library } from '../features/library/Library'
+import { Icon } from './icons'
 import { Inspector } from './Inspector'
-import { useFloor, useHome, useStore, type Tool } from './store'
+import { useFloor, useHome, useStore, type Scope3d, type Tool } from './store'
 
-const TOOLS: { id: Tool; label: string; key: string; hint: string }[] = [
-  { id: 'select', label: 'Auswählen', key: 'V', hint: 'Klicken wählt aus, Ziehen auf freier Fläche verschiebt den Plan.' },
-  { id: 'wall', label: 'Wand', key: 'W', hint: 'Klicken setzt Punkte. Doppelklick oder Esc beendet. Alt hebt den 45°-Fang auf.' },
-  { id: 'room', label: 'Raum', key: 'R', hint: 'Ecken anklicken, ersten Punkt erneut klicken, Enter oder Doppelklick schließt.' },
+// Die 3D-Ansicht wird erst geladen, wenn sie gebraucht wird (kleinerer Start auf dem iPhone)
+const View3D = lazy(() => import('../features/view-3d/View3D'))
+
+const TOOLS: { id: Tool; label: string; key: string; hint: string; draws?: boolean }[] = [
+  { id: 'select', label: 'Auswählen', key: 'V', hint: 'Antippen wählt aus. Möbel, Türen und Ecken lassen sich ziehen. Freie Fläche ziehen verschiebt den Plan.' },
+  { id: 'wall', label: 'Wand', key: 'W', hint: 'Punkte setzen. Zweimal auf denselben Punkt oder „Fertig“ beendet die Kette. Alt hebt den 45°-Fang auf.', draws: true },
+  { id: 'room', label: 'Raum', key: 'R', hint: 'Ecken antippen, ersten Punkt erneut antippen oder „Raum schließen“.', draws: true },
+  { id: 'door', label: 'Tür', key: 'T', hint: 'Auf eine Wand tippen setzt eine Tür (88,5 × 201 cm).', draws: true },
+  { id: 'window', label: 'Fenster', key: 'F', hint: 'Auf eine Wand tippen setzt ein Fenster (101 × 126 cm, Brüstung 90 cm).', draws: true },
+  { id: 'furniture', label: 'Möbel', key: 'M', hint: 'Möbel aus der Bibliothek wählen.' },
 ]
+
+const SCOPES: { id: Scope3d; label: string; icon: string }[] = [
+  { id: 'house', label: 'Haus', icon: 'house' },
+  { id: 'floor', label: 'Etage', icon: 'layers' },
+  { id: 'room', label: 'Raum', icon: 'focus' },
+]
+
+function SaveBadge() {
+  const state = useStore((s) => s.saveState)
+  const storage = useStore((s) => s.storage)
+  if (storage === 'memory') return <span className="save warn" title="Dieser Browser erlaubt keine dauerhafte Speicherung. Änderungen gehen beim Neuladen verloren.">Nur Vorschau, nicht gespeichert</span>
+  return <span className={`save ${state}`}>{state === 'saved' ? 'Gespeichert' : state === 'saving' ? 'Speichert…' : 'Speichern fehlgeschlagen'}</span>
+}
 
 export function App() {
   const init = useStore((s) => s.init)
@@ -21,10 +43,16 @@ export function App() {
     init().finally(() => setReady(true))
   }, [init])
 
+  function chooseTool(id: Tool) {
+    s.setTool(id)
+    // Zeichnen geht im Plan; die 3D-Ansicht wechselt dafür automatisch
+    if (TOOLS.find((t) => t.id === id)?.draws && s.view === '3d') s.setView('2d')
+  }
+
   // Tastenkürzel
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea')) return
+      if ((e.target as HTMLElement).closest('input, textarea, select')) return
       const mod = e.metaKey || e.ctrlKey
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault()
@@ -34,70 +62,150 @@ export function App() {
       }
       if (mod) return
       if (e.key === 'Delete' || e.key === 'Backspace') s.deleteSelection()
+      // Pfeiltasten verschieben das gewählte Möbel um 1 cm, mit Umschalt um 10 cm
+      if (s.selection?.kind === 'furniture' && floor && e.key.startsWith('Arrow')) {
+        const f = floor.furniture.find((x) => x.id === s.selection!.id)
+        if (!f) return
+        e.preventDefault()
+        const step = e.shiftKey ? 0.1 : 0.01
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+        s.dispatch(updateFurniture(floor.id, f.id, { position: { x: f.position.x + dx, y: f.position.y + dy } }))
+        return
+      }
       const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase())
-      if (t) s.setTool(t.id)
+      if (t) chooseTool(t.id)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [s])
+  })
 
   if (!ready) return <div className="loading">Lade Daten…</div>
 
   if (!home || !floor) {
     return (
       <main className="empty">
-        <h1>Raumplaner</h1>
-        <p>Lege dein erstes Haus oder deine Wohnung an und zeichne den Grundriss.</p>
-        <button type="button" className="primary" onClick={() => s.newHome('Mein Zuhause')}>
-          Neues Zuhause anlegen
-        </button>
+        <div className="hero-art" aria-hidden="true">
+          <svg viewBox="0 0 240 150">
+            <path className="h-floor" d="M20 100 L120 50 L220 100 L120 150 Z" />
+            <path className="h-wall-l" d="M20 100 L120 50 L120 10 L20 60 Z" />
+            <path className="h-wall-r" d="M120 50 L220 100 L220 60 L120 10 Z" />
+            <path className="h-sofa" d="M70 112 L110 92 L130 102 L90 122 Z" />
+            <path className="h-sofa-back" d="M70 112 L110 92 L110 82 L70 102 Z" />
+            <path className="h-table" d="M140 112 L160 102 L180 112 L160 122 Z" />
+          </svg>
+        </div>
+        <h1>Dein Zuhause, maßgenau in 2D und 3D</h1>
+        <p>Grundriss zeichnen, Türen, Fenster und Möbel einplanen und alles als Ton-Modell von allen Seiten ansehen. Später steuerst du hier auch Licht und Rollläden.</p>
+        <div className="row center">
+          <button type="button" className="primary" onClick={() => s.newSampleHome()}>
+            Beispielwohnung ansehen
+          </button>
+          <button type="button" onClick={() => s.newHome('Mein Zuhause')}>
+            Leeren Grundriss anlegen
+          </button>
+        </div>
+        {s.storage === 'memory' && <p className="note">Hinweis: In dieser Vorschau wird nichts dauerhaft gespeichert.</p>}
       </main>
     )
   }
 
   const active = TOOLS.find((t) => t.id === s.tool)!
+  const is3d = s.view === '3d'
+
   return (
-    <div className="shell">
+    <div className={`shell ${is3d ? 'is-3d' : 'is-2d'}`}>
       <header className="top">
-        <select aria-label="Zuhause wählen" value={home.id} onChange={(e) => (e.target.value === '__new' ? s.newHome(`Zuhause ${homes.length + 1}`) : s.openHome(e.target.value))}>
+        <div className="brand" aria-hidden="true">
+          <Icon name="house" size={22} />
+        </div>
+        <select
+          className="home-select"
+          aria-label="Zuhause wählen"
+          value={home.id}
+          onChange={(e) => {
+            const v = e.target.value
+            if (v === '__new') s.newHome(`Zuhause ${homes.length + 1}`)
+            else if (v === '__sample') s.newSampleHome()
+            else s.openHome(v)
+          }}
+        >
           {homes.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}
             </option>
           ))}
           <option value="__new">+ Neues Zuhause</option>
+          <option value="__sample">+ Beispielwohnung</option>
         </select>
-        <nav className="floors" aria-label="Etagen">
-          {home.floors.map((f) => (
-            <button key={f.id} type="button" className={f.id === floor.id ? 'on' : ''} onClick={() => s.setFloor(f.id)}>
-              {f.name}
-            </button>
-          ))}
-          <button type="button" onClick={s.addFloor} aria-label="Etage hinzufügen">
-            + Etage
+
+        <div className="seg view-toggle" role="group" aria-label="Ansicht">
+          <button type="button" className={!is3d ? 'on' : ''} onClick={() => s.setView('2d')}>
+            <Icon name="plan" size={18} /> <span>Plan</span>
           </button>
-        </nav>
-        <span className={`save ${s.saveState}`}>{s.saveState === 'saved' ? 'Gespeichert' : s.saveState === 'saving' ? 'Speichert…' : 'Speichern fehlgeschlagen'}</span>
+          <button type="button" className={is3d ? 'on' : ''} onClick={() => s.setView('3d')}>
+            <Icon name="cube" size={18} /> <span>3D</span>
+          </button>
+        </div>
+
+        <div className="top-actions">
+          <button type="button" className="icon-btn" onClick={s.undo} disabled={!s.history?.past.length} title="Rückgängig (Cmd+Z)" aria-label="Rückgängig">
+            <Icon name="undo" />
+          </button>
+          <button type="button" className="icon-btn" onClick={s.redo} disabled={!s.history?.future.length} title="Wiederholen (Cmd+Umschalt+Z)" aria-label="Wiederholen">
+            <Icon name="redo" />
+          </button>
+          <SaveBadge />
+        </div>
       </header>
 
-      <div className="tools" role="toolbar" aria-label="Werkzeuge">
-        {TOOLS.map((t) => (
-          <button key={t.id} type="button" className={s.tool === t.id ? 'on' : ''} onClick={() => s.setTool(t.id)} title={`${t.label} (${t.key})`}>
-            {t.label}
+      <nav className="floors" aria-label="Etagen">
+        {home.floors.map((f) => (
+          <button key={f.id} type="button" className={f.id === floor.id ? 'pill on' : 'pill'} onClick={() => s.setFloor(f.id)}>
+            {f.name}
           </button>
         ))}
-        <span className="sep" />
-        <button type="button" onClick={s.undo} disabled={!s.history?.past.length} title="Rückgängig (Cmd+Z)">
-          Rückgängig
+        <button type="button" className="pill add" onClick={s.addFloor} aria-label="Etage hinzufügen">
+          <Icon name="plus" size={16} /> Etage
         </button>
-        <button type="button" onClick={s.redo} disabled={!s.history?.future.length} title="Wiederholen (Cmd+Shift+Z)">
-          Wiederholen
-        </button>
-        <p className="hint">{active.hint}</p>
-      </div>
+      </nav>
 
-      <PlanEditor floor={floor} />
-      <Inspector floor={floor} />
+      <nav className="rail" role="toolbar" aria-label="Werkzeuge">
+        {TOOLS.map((t) => (
+          <button key={t.id} type="button" className={s.tool === t.id ? 'tool on' : 'tool'} onClick={() => chooseTool(t.id)} title={`${t.label} (${t.key})`} aria-pressed={s.tool === t.id}>
+            <Icon name={t.id} size={22} />
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <main className="stage">
+        {is3d ? (
+          <Suspense fallback={<div className="loading">3D-Ansicht wird geladen…</div>}>
+            <View3D home={home} floorId={floor.id} />
+            <div className="overlay-3d">
+              <div className="seg" role="group" aria-label="Ausschnitt">
+                {SCOPES.map((sc) => (
+                  <button key={sc.id} type="button" className={s.scope3d === sc.id ? 'on' : ''} onClick={() => s.setScope3d(sc.id)}>
+                    <Icon name={sc.icon} size={18} /> {sc.label}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className={s.lowWalls ? 'chip on' : 'chip'} onClick={s.toggleLowWalls} aria-pressed={s.lowWalls}>
+                <Icon name="walls" size={18} /> Wände niedrig
+              </button>
+            </div>
+            <p className="tip">Ziehen dreht, zwei Finger zoomen und verschieben. Antippen wählt aus.</p>
+          </Suspense>
+        ) : (
+          <>
+            <PlanEditor key={floor.id} floor={floor} />
+            <p className="tip">{active.hint}</p>
+          </>
+        )}
+      </main>
+
+      <aside key={s.tool === 'furniture' ? 'library' : (s.selection?.id ?? 'floor')} className={s.selection || s.tool === 'furniture' ? 'side open' : 'side'}>{s.tool === 'furniture' ? <Library /> : <Inspector floor={floor} />}</aside>
     </div>
   )
 }

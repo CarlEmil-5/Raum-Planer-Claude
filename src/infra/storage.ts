@@ -60,3 +60,28 @@ export const exportHome = (home: Home): string => JSON.stringify(home, null, 2)
 export function importHome(json: string): Home {
   return Home.parse(JSON.parse(json))
 }
+
+/**
+ * Speicher nur im Arbeitsspeicher, falls der Browser IndexedDB verweigert
+ * (z. B. privater Modus oder eingebettete Vorschau). Daten gehen beim Neuladen verloren.
+ */
+export function createMemoryRepository(): HomeRepository {
+  const homes = new Map<string, Home>()
+  return {
+    async list() {
+      return [...homes.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((h) => ({ id: h.id, name: h.name, updatedAt: h.updatedAt }))
+    },
+    async get(id) {
+      return homes.get(id)
+    },
+    async save(home) {
+      const valid = Home.parse(home)
+      const existing = homes.get(valid.id)
+      if (existing && existing.revision > valid.revision) return
+      homes.set(valid.id, valid)
+    },
+    async remove(id) {
+      homes.delete(id)
+    },
+  }
+}

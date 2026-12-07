@@ -1,5 +1,5 @@
-import { DEFAULTS, createFloor, newId, type Floor, type Home, type Vec2, type Wall } from './model'
-import { setLength } from './geometry'
+import { DEFAULTS, createFloor, newId, type Floor, type Furniture, type Home, type Opening, type Vec2, type Wall } from './model'
+import { dist, samePoint, setLength } from './geometry'
 
 /**
  * Jede Änderung am Haus ist ein Befehl: eine reine Funktion Home → Home mit einer Beschreibung.
@@ -12,8 +12,16 @@ export interface Command {
 
 export type ElementKind = 'wall' | 'room' | 'opening' | 'furniture' | 'fixture'
 
+/** Ändert eine Etage. Bleibt sie unverändert, kommt dasselbe Haus zurück (kein leerer Verlaufsschritt). */
 function updateFloor(home: Home, floorId: string, fn: (f: Floor) => Floor): Home {
-  return { ...home, floors: home.floors.map((f) => (f.id === floorId ? fn(f) : f)) }
+  let changed = false
+  const floors = home.floors.map((f) => {
+    if (f.id !== floorId) return f
+    const next = fn(f)
+    if (next !== f) changed = true
+    return next
+  })
+  return changed ? { ...home, floors } : home
 }
 
 export const addWall = (floorId: string, a: Vec2, b: Vec2, id = newId()): Command => ({
@@ -35,8 +43,38 @@ export const updateWall = (floorId: string, wallId: string, patch: Partial<Omit<
 })
 
 /**
- * Setzt die exakte Länge einer Wand (Nachmessen). Punkt b wird verschoben.
- * Andere Wände, die genau an b anschließen, wandern mit, damit der Grundriss geschlossen bleibt.
+ * Verschiebt einen Eckpunkt. Alle Wandenden und Raumecken, die genau dort liegen, wandern mit,
+ * damit Grundriss und Räume zusammenbleiben. Öffnungen behalten ihren Abstand vom Wandanfang
+ * und werden auf die neue Wandlänge begrenzt.
+ */
+export function moveVertexInFloor(f: Floor, from: Vec2, to: Vec2): Floor {
+  if (samePoint(from, to, 1e-12)) return f
+  const mv = (p: Vec2) => (samePoint(p, from) ? to : p)
+  const walls = f.walls.map((w) => ({ ...w, a: mv(w.a), b: mv(w.b) }))
+  const lengths = new Map(walls.map((w) => [w.id, dist(w.a, w.b)]))
+  return {
+    ...f,
+    walls,
+    rooms: f.rooms.map((r) => ({ ...r, polygon: r.polygon.map(mv) })),
+    openings: f.openings.map((o) => clampOpening(o, lengths.get(o.wallId) ?? 0)),
+  }
+}
+
+/** Hält eine Öffnung innerhalb ihrer Wand. */
+export function clampOpening(o: Opening, wallLength: number): Opening {
+  const width = Math.min(o.width, wallLength)
+  const offset = Math.min(Math.max(o.offset, width / 2), wallLength - width / 2)
+  return width === o.width && offset === o.offset ? o : { ...o, width, offset }
+}
+
+export const moveVertex = (floorId: string, from: Vec2, to: Vec2): Command => ({
+  label: 'Ecke verschieben',
+  run: (h) => updateFloor(h, floorId, (f) => moveVertexInFloor(f, from, to)),
+})
+
+/**
+ * Setzt die exakte Länge einer Wand (Nachmessen). Punkt b wird verschoben,
+ * angeschlossene Wände und Raumecken an b wandern mit.
  */
 export const setWallLength = (floorId: string, wallId: string, length: number): Command => ({
   label: 'Wandlänge setzen',
@@ -44,16 +82,7 @@ export const setWallLength = (floorId: string, wallId: string, length: number): 
     updateFloor(h, floorId, (f) => {
       const wall = f.walls.find((w) => w.id === wallId)
       if (!wall || length <= 0) return f
-      const oldB = wall.b
-      const newB = setLength(wall.a, wall.b, length)
-      const same = (p: Vec2) => Math.abs(p.x - oldB.x) < 1e-9 && Math.abs(p.y - oldB.y) < 1e-9
-      return {
-        ...f,
-        walls: f.walls.map((w) => {
-          if (w.id === wallId) return { ...w, b: newB }
-          return { ...w, a: same(w.a) ? newB : w.a, b: same(w.b) ? newB : w.b }
-        }),
-      }
+      return moveVertexInFloor(f, wall.b, setLength(wall.a, wall.b, length))
     }),
 })
 
@@ -86,6 +115,39 @@ export const deleteElement = (floorId: string, kind: ElementKind, id: string): C
           return { ...f, fixtures: f.fixtures.filter((x) => x.id !== id) }
       }
     }),
+})
+
+export const addOpening = (floorId: string, opening: Omit<Opening, 'id'>, id = newId()): Command => ({
+  label: opening.kind === 'window' ? 'Fenster einsetzen' : 'Tür einsetzen',
+  run: (h) =>
+    updateFloor(h, floorId, (f) => {
+      const wall = f.walls.find((w) => w.id === opening.wallId)
+      if (!wall) return f
+      return { ...f, openings: [...f.openings, clampOpening({ ...opening, id }, dist(wall.a, wall.b))] }
+    }),
+})
+
+export const updateOpening = (floorId: string, id: string, patch: Partial<Omit<Opening, 'id' | 'wallId'>>): Command => ({
+  label: 'Öffnung ändern',
+  run: (h) =>
+    updateFloor(h, floorId, (f) => {
+      const o = f.openings.find((x) => x.id === id)
+      const wall = o && f.walls.find((w) => w.id === o.wallId)
+      if (!o || !wall) return f
+      const next = clampOpening({ ...o, ...patch }, dist(wall.a, wall.b))
+      return { ...f, openings: f.openings.map((x) => (x.id === id ? next : x)) }
+    }),
+})
+
+export const addFurniture = (floorId: string, item: Omit<Furniture, 'id'>, id = newId()): Command => ({
+  label: `${item.name} hinzufügen`,
+  run: (h) => updateFloor(h, floorId, (f) => ({ ...f, furniture: [...f.furniture, { ...item, id }] })),
+})
+
+export const updateFurniture = (floorId: string, id: string, patch: Partial<Omit<Furniture, 'id'>>): Command => ({
+  label: 'Möbel ändern',
+  run: (h) =>
+    updateFloor(h, floorId, (f) => ({ ...f, furniture: f.furniture.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
 })
 
 export const addFloor = (name: string, level: number, floor = createFloor(name, level)): Command => ({

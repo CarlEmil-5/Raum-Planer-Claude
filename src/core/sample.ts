@@ -1,0 +1,112 @@
+import { CATALOG } from './catalog'
+import { addFurniture, addOpening, addRoom, addWall, apply, updateWall, type Command } from './commands'
+import { createHome, newId, type Home } from './model'
+
+/**
+ * Beispielwohnung (ca. 75 m²) zum Ausprobieren: Wände, Räume, Türen, Fenster und Möbel.
+ * Wird komplett über Befehle aufgebaut, damit sie dieselben Regeln einhält wie selbst gezeichnete Pläne.
+ */
+export function createSampleHome(now = new Date()): Home {
+  let home = createHome('Beispielwohnung', now)
+  const f = home.floors[0].id
+  const run = (cmd: Command) => {
+    home = apply(home, cmd, now)
+  }
+  const wall = (a: [number, number], b: [number, number], outer = false) => {
+    const id = newId()
+    run(addWall(f, { x: a[0], y: a[1] }, { x: b[0], y: b[1] }, id))
+    if (outer) run(updateWall(f, id, { thickness: 0.3 }))
+    return id
+  }
+
+  // Außenwände im Uhrzeigersinn, an jeder Abzweigung geteilt
+  const ring: [number, number][] = [
+    [0, 0],
+    [6, 0],
+    [10, 0],
+    [10, 3],
+    [10, 4.5],
+    [10, 7.5],
+    [7.5, 7.5],
+    [5, 7.5],
+    [0, 7.5],
+    [0, 4.5],
+  ]
+  const outer = ring.map((p, i) => wall(p, ring[(i + 1) % ring.length], true))
+  const [wTop1, wTop2, , wEntry, , wBotOffice, wBotBath, wBotBed, , wLeftLiving] = outer
+  const wKitchen = wall([6, 0], [6, 3])
+  const wHallLiving = wall([6, 3], [6, 4.5])
+  wall([6, 3], [10, 3])
+  const wBedLiving = wall([0, 4.5], [5, 4.5])
+  wall([5, 4.5], [6, 4.5])
+  const wHallBath = wall([6, 4.5], [7.5, 4.5])
+  const wHallOffice = wall([7.5, 4.5], [10, 4.5])
+  wall([5, 4.5], [5, 7.5])
+  wall([7.5, 4.5], [7.5, 7.5])
+
+  const door = (wallId: string, offset: number, width = 0.885) => run(addOpening(f, { wallId, kind: 'door', offset, width, height: 2.01, sill: 0 }))
+  const win = (wallId: string, offset: number, width: number, sill = 0.9, height = 1.26) => run(addOpening(f, { wallId, kind: 'window', offset, width, height, sill }))
+  door(wEntry, 0.75, 1.01)
+  door(wHallLiving, 0.75)
+  door(wBedLiving, 4.2)
+  door(wHallBath, 0.75, 0.76)
+  door(wHallOffice, 1.0)
+  run(addOpening(f, { wallId: wKitchen, kind: 'opening', offset: 1.6, width: 1.4, height: 2.1, sill: 0 }))
+  win(wTop1, 1.6, 1.4)
+  win(wTop1, 4.4, 1.4)
+  win(wTop2, 2.2, 1.2)
+  win(wLeftLiving, 2.5, 1.6)
+  win(wBotBed, 2.5, 1.4)
+  win(wBotBath, 1.25, 0.6, 1.4, 0.8)
+  win(wBotOffice, 1.25, 1.2)
+
+  const room = (name: string, pts: [number, number][]) => run(addRoom(f, name, pts.map(([x, y]) => ({ x, y }))))
+  room('Wohnen & Essen', [[0, 0], [6, 0], [6, 4.5], [0, 4.5]])
+  room('Küche', [[6, 0], [10, 0], [10, 3], [6, 3]])
+  room('Flur', [[6, 3], [10, 3], [10, 4.5], [6, 4.5]])
+  room('Schlafzimmer', [[0, 4.5], [5, 4.5], [5, 7.5], [0, 7.5]])
+  room('Bad', [[5, 4.5], [7.5, 4.5], [7.5, 7.5], [5, 7.5]])
+  room('Arbeitszimmer', [[7.5, 4.5], [10, 4.5], [10, 7.5], [7.5, 7.5]])
+
+  const put = (catalogId: string, x: number, y: number, rotation = 0) => {
+    const item = CATALOG.find((c) => c.id === catalogId)
+    if (!item) throw new Error(`Unbekannte Vorlage ${catalogId}`)
+    run(addFurniture(f, { name: item.name, shape: item.shape, size: { ...item.size }, position: { x, y }, rotation, note: '' }))
+  }
+  put('rug', 3.4, 2.0)
+  put('tv-board', 3.4, 0.38)
+  put('sofa-3', 3.4, 3.2, 180)
+  put('coffee-table', 3.4, 2.0)
+  put('armchair', 5.3, 2.0, 90)
+  put('dining-table', 1.2, 2.2, 90)
+  put('chair', 0.55, 1.8, -90)
+  put('chair', 0.55, 2.6, -90)
+  put('chair', 1.85, 1.8, 90)
+  put('chair', 1.85, 2.6, 90)
+  put('plant', 0.55, 0.55)
+  put('floor-lamp', 5.6, 4.0)
+
+  put('counter-60', 6.4, 0.45)
+  put('kitchen-sink', 7.1, 0.45)
+  put('stove', 7.8, 0.45)
+  put('counter-60', 8.4, 0.45)
+  put('fridge', 9.0, 0.475)
+  put('round-table', 8.6, 2.0)
+  put('chair', 8.6, 1.3)
+  put('chair', 8.6, 2.7, 180)
+
+  put('bed-160', 2.5, 6.3, 180)
+  put('nightstand', 1.4, 7.12, 180)
+  put('nightstand', 3.6, 7.12, 180)
+  put('wardrobe-4', 0.45, 5.6, -90)
+
+  put('bathtub', 6.25, 6.97)
+  put('toilet', 5.36, 5.3, -90)
+  put('washbasin', 7.21, 5.4, 90)
+
+  put('desk', 8.7, 7.0, 180)
+  put('office-chair', 8.7, 6.35)
+  put('shelf', 9.675, 5.3, 90)
+
+  return { ...home, revision: 1 }
+}

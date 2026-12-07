@@ -1,10 +1,17 @@
 import { create } from 'zustand'
-import { addFloor, deleteElement, type Command, type ElementKind } from '../core/commands'
+import type { CatalogItem } from '../core/catalog'
+import { addFloor, addFurniture, deleteElement, type Command, type ElementKind } from '../core/commands'
+import { bounds, centroid, polygonArea } from '../core/geometry'
 import { exec, redo, startHistory, undo, type History } from '../core/history'
-import { createHome, type Home } from '../core/model'
-import { createLocalRepository, type HomeRepository, type HomeSummary } from '../infra/storage'
+import { createHome, newId, type Floor, type Home, type Vec2 } from '../core/model'
+import { createSampleHome } from '../core/sample'
+import { createLocalRepository, createMemoryRepository, type HomeRepository, type HomeSummary } from '../infra/storage'
 
-export type Tool = 'select' | 'wall' | 'room'
+export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'furniture'
+export type ViewMode = '2d' | '3d'
+/** Ausschnitt der 3D-Ansicht: ganzes Haus, aktuelle Etage oder ausgewählter Raum */
+export type Scope3d = 'house' | 'floor' | 'room'
+
 export interface Selection {
   kind: ElementKind
   id: string
@@ -12,15 +19,21 @@ export interface Selection {
 
 interface State {
   repo: HomeRepository
+  /** 'memory', wenn der Browser keine dauerhafte Speicherung erlaubt */
+  storage: 'local' | 'memory'
   homes: HomeSummary[]
   history: History | null
   floorId: string | null
   tool: Tool
   selection: Selection | null
   saveState: 'saved' | 'saving' | 'error'
+  view: ViewMode
+  scope3d: Scope3d
+  lowWalls: boolean
   init: () => Promise<void>
   openHome: (id: string) => Promise<void>
   newHome: (name: string) => Promise<void>
+  newSampleHome: () => Promise<void>
   removeHome: (id: string) => Promise<void>
   dispatch: (cmd: Command) => void
   undo: () => void
@@ -30,10 +43,45 @@ interface State {
   setFloor: (id: string) => void
   addFloor: () => void
   deleteSelection: () => void
+  placeItem: (item: CatalogItem) => void
+  setView: (v: ViewMode) => void
+  setScope3d: (s: Scope3d) => void
+  toggleLowWalls: () => void
 }
 
 const LAST_HOME_KEY = 'raumplaner.lastHome'
+const VIEW_KEY = 'raumplaner.view'
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+const readPref = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
+  try {
+    const v = localStorage.getItem(key) as T | null
+    return v && allowed.includes(v) ? v : fallback
+  } catch {
+    return fallback
+  }
+}
+const writePref = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* ohne localStorage geht es auch */
+  }
+}
+
+/** Sinnvoller Platz für ein neues Möbel: Mitte des ausgewählten Raums, sonst des größten Raums, sonst der Etage. */
+export function placementPoint(floor: Floor, selection: Selection | null): Vec2 {
+  if (selection?.kind === 'room') {
+    const r = floor.rooms.find((x) => x.id === selection.id)
+    if (r) return centroid(r.polygon)
+  }
+  // Sonst im größten Raum, damit nichts mitten in einer Wand landet
+  const largest = [...floor.rooms].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon))[0]
+  if (largest) return centroid(largest.polygon)
+  const b = bounds(floor.walls.flatMap((w) => [w.a, w.b]))
+  if (!b) return { x: 2, y: 2 }
+  return { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 }
+}
 
 export const useStore = create<State>((set, get) => {
   const persist = () => {
@@ -55,29 +103,39 @@ export const useStore = create<State>((set, get) => {
     set({ history })
     persist()
   }
-  const remember = (id: string) => {
-    try {
-      localStorage.setItem(LAST_HOME_KEY, id)
-    } catch {
-      /* ohne localStorage geht es auch */
-    }
-  }
   const show = (home: Home) => {
     set({ history: startHistory(home), floorId: home.floors[0].id, selection: null, tool: 'select' })
-    remember(home.id)
+    writePref(LAST_HOME_KEY, home.id)
+  }
+  const saveAndShow = async (home: Home) => {
+    await get().repo.save(home)
+    set({ homes: await get().repo.list() })
+    show(home)
   }
 
   return {
     repo: createLocalRepository(),
+    storage: 'local',
     homes: [],
     history: null,
     floorId: null,
     tool: 'select',
     selection: null,
     saveState: 'saved',
+    view: readPref<ViewMode>(VIEW_KEY, ['2d', '3d'], '2d'),
+    scope3d: 'floor',
+    lowWalls: false,
 
     async init() {
-      const homes = await get().repo.list()
+      let homes: HomeSummary[]
+      try {
+        homes = await get().repo.list()
+      } catch (e) {
+        // IndexedDB nicht verfügbar: weiterarbeiten, aber ehrlich anzeigen, dass nichts dauerhaft gespeichert wird
+        console.warn('Lokale Speicherung nicht verfügbar, nutze Arbeitsspeicher', e)
+        set({ repo: createMemoryRepository(), storage: 'memory' })
+        homes = []
+      }
       set({ homes })
       let last: string | null = null
       try {
@@ -92,12 +150,8 @@ export const useStore = create<State>((set, get) => {
       const home = await get().repo.get(id)
       if (home) show(home)
     },
-    async newHome(name) {
-      const home = createHome(name)
-      await get().repo.save(home)
-      set({ homes: await get().repo.list() })
-      show(home)
-    },
+    newHome: (name) => saveAndShow(createHome(name)),
+    newSampleHome: () => saveAndShow(createSampleHome()),
     async removeHome(id) {
       await get().repo.remove(id)
       const homes = await get().repo.list()
@@ -122,7 +176,7 @@ export const useStore = create<State>((set, get) => {
       const h = get().history
       if (h) setHistory(redo(h))
     },
-    setTool: (tool) => set({ tool, selection: null }),
+    setTool: (tool) => set({ tool, selection: tool === 'furniture' ? get().selection : null }),
     select: (selection) => set({ selection }),
     setFloor: (floorId) => set({ floorId, selection: null }),
     addFloor() {
@@ -132,7 +186,7 @@ export const useStore = create<State>((set, get) => {
       const level = top + 1
       get().dispatch(addFloor(`${level}. Obergeschoss`, level))
       const added = get().history?.present.floors.find((f) => f.level === level)
-      if (added) set({ floorId: added.id })
+      if (added) set({ floorId: added.id, selection: null })
     },
     deleteSelection() {
       const { selection, floorId } = get()
@@ -140,9 +194,23 @@ export const useStore = create<State>((set, get) => {
       get().dispatch(deleteElement(floorId, selection.kind, selection.id))
       set({ selection: null })
     },
+    placeItem(item) {
+      const { history, floorId, selection } = get()
+      const floor = history?.present.floors.find((f) => f.id === floorId)
+      if (!floor) return
+      const id = newId()
+      const position = placementPoint(floor, selection)
+      get().dispatch(addFurniture(floor.id, { name: item.name, shape: item.shape, size: { ...item.size }, position, rotation: 0, note: '' }, id))
+      set({ selection: { kind: 'furniture', id }, tool: 'select' })
+    },
+    setView(view) {
+      set({ view })
+      writePref(VIEW_KEY, view)
+    },
+    setScope3d: (scope3d) => set({ scope3d }),
+    toggleLowWalls: () => set({ lowWalls: !get().lowWalls }),
   }
 })
 
 export const useHome = () => useStore((s) => s.history?.present ?? null)
-export const useFloor = () =>
-  useStore((s) => s.history?.present.floors.find((f) => f.id === s.floorId) ?? null)
+export const useFloor = () => useStore((s) => s.history?.present.floors.find((f) => f.id === s.floorId) ?? null)

@@ -3,7 +3,7 @@
 ## Schichten
 
 ```
-features/  (plan-editor, später: view-3d, devices, account)
+features/  (plan-editor, view-3d, library, später: photos, devices, account)
    │  nutzen
 app/       (Shell, Store, Inspector)
    │  nutzen
@@ -23,10 +23,17 @@ infra/     (Speicherung lokal, später Supabase-Sync, Home-Assistant-Adapter)
 
 `Home` → `Floor[]` → `walls`, `openings`, `rooms`, `furniture`, `fixtures`. Elemente verweisen über IDs (z. B. Öffnung → Wand, Element → `DeviceLink`). Schema und Typen kommen aus einer Quelle (Zod in `src/core/model.ts`).
 
+## 2D und 3D aus einer Quelle
+
+- Möbel bestehen aus einfachen Körpern (`furnitureParts` in `src/core/catalog.ts`). Daraus entstehen das Symbol im Plan (Draufsicht), das Vorschaubild in der Bibliothek und das 3D-Modell. So passen alle drei immer zusammen.
+- Wände mit Türen und Fenstern zerlegt `wallPieces` in massive Quader (Wandstücke, Brüstung, Sturz). Das ist einfacher und robuster als boolesche Operationen und läuft flüssig auf dem iPhone.
+- Eckpunkte verschiebt `moveVertexInFloor`: Wandenden und Raumecken am selben Punkt wandern gemeinsam, Öffnungen bleiben in ihrer Wand.
+- Die 3D-Ansicht wird erst beim Umschalten geladen (eigenes Bundle), der Start bleibt schnell.
+
 ## Roadmap
 
-1. Fundament: Datenmodell, lokale Speicherung, 2D-Editor (dieser Stand)
-2. 3D-Raumplaner: 3D-Ansicht im Ton-Modell-Stil (Three.js / React Three Fiber) mit Wechsel 2D/3D, Haus-, Etagen- und Raumansicht, Räume folgen den Wänden, Türen und Fenster, Möbel aus Bibliothek mit Maßen am Objekt, Touch-Gesten fürs iPhone
+1. Fundament: Datenmodell, lokale Speicherung, 2D-Editor (fertig)
+2. 3D-Raumplaner (dieser Stand): 3D-Ansicht im Ton-Modell-Stil (Three.js / React Three Fiber) mit Wechsel 2D/3D, Haus-, Etagen- und Raumansicht, Räume folgen den Wänden, Türen und Fenster, Möbel aus Bibliothek mit Maßen am Objekt, Touch-Gesten fürs iPhone
 3. Räume aus Fotos einzeichnen (priorisiert):
    - Grundriss-Foto oder PDF als Vorlage hinterlegen, mit einer bekannten Strecke skalieren und nachzeichnen
    - Raumfoto vermessen: auf dem Foto die vier Bodenecken antippen und eine bekannte Länge angeben, daraus berechnet die App den Raum (Homografie der Bodenebene)

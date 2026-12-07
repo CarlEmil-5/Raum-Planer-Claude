@@ -87,3 +87,75 @@ export function pointInPolygon(p: Vec2, poly: readonly Vec2[]): boolean {
   }
   return inside
 }
+
+/** Projektion von p auf die Strecke a–b: Abstand entlang der Strecke (m, begrenzt) und seitlicher Abstand. */
+export function projectOnSegment(p: Vec2, a: Vec2, b: Vec2): { along: number; dist: number; length: number } {
+  const length = dist(a, b)
+  if (length === 0) return { along: 0, dist: dist(p, a), length }
+  const ux = (b.x - a.x) / length
+  const uy = (b.y - a.y) / length
+  const along = Math.max(0, Math.min(length, (p.x - a.x) * ux + (p.y - a.y) * uy))
+  return { along, dist: dist(p, { x: a.x + ux * along, y: a.y + uy * along }), length }
+}
+
+export const samePoint = (p: Vec2, q: Vec2, eps = 1e-6): boolean => Math.abs(p.x - q.x) < eps && Math.abs(p.y - q.y) < eps
+
+export interface WallPiece {
+  /** Anfang und Ende entlang der Wand in m */
+  from: number
+  to: number
+  /** Unter- und Oberkante in m über Fußboden */
+  bottom: number
+  top: number
+}
+
+/**
+ * Zerlegt eine Wand mit Öffnungen in massive Quader (für 3D): Wandstücke zwischen den Öffnungen,
+ * Brüstung unter Fenstern und Sturz über Türen und Fenstern. Öffnungen werden auf die Wand begrenzt.
+ */
+export function wallPieces(
+  length: number,
+  height: number,
+  openings: readonly { offset: number; width: number; sill: number; height: number }[],
+): WallPiece[] {
+  const holes = openings
+    .map((o) => {
+      const from = Math.max(0, o.offset - o.width / 2)
+      const to = Math.min(length, o.offset + o.width / 2)
+      const bottom = Math.min(height, Math.max(0, o.sill))
+      const top = Math.min(height, bottom + o.height)
+      return { from, to, bottom, top }
+    })
+    .filter((o) => o.to - o.from > 1e-6 && o.top - o.bottom > 1e-6)
+    .sort((a, b) => a.from - b.from)
+
+  const pieces: WallPiece[] = []
+  let cursor = 0
+  for (const o of holes) {
+    const from = Math.max(o.from, cursor)
+    if (from > cursor + 1e-6) pieces.push({ from: cursor, to: from, bottom: 0, top: height })
+    if (o.to > from + 1e-6) {
+      if (o.bottom > 1e-6) pieces.push({ from, to: o.to, bottom: 0, top: o.bottom })
+      if (o.top < height - 1e-6) pieces.push({ from, to: o.to, bottom: o.top, top: height })
+    }
+    cursor = Math.max(cursor, o.to)
+  }
+  if (cursor < length - 1e-6) pieces.push({ from: cursor, to: length, bottom: 0, top: height })
+  return pieces
+}
+
+/** Begrenzungsrahmen einer Punktmenge, oder null bei leerer Menge. */
+export function bounds(points: readonly Vec2[]): { min: Vec2; max: Vec2 } | null {
+  if (!points.length) return null
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const p of points) {
+    minX = Math.min(minX, p.x)
+    minY = Math.min(minY, p.y)
+    maxX = Math.max(maxX, p.x)
+    maxY = Math.max(maxY, p.y)
+  }
+  return { min: { x: minX, y: minY }, max: { x: maxX, y: maxY } }
+}
