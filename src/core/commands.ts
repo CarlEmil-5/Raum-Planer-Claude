@@ -150,6 +150,24 @@ export const updateFurniture = (floorId: string, id: string, patch: Partial<Omit
     updateFloor(h, floorId, (f) => ({ ...f, furniture: f.furniture.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
 })
 
+/** Rechteckiger Raum mit vier Wänden in einem Schritt (z. B. aus der Foto-Vermessung). */
+export const addRectRoom = (floorId: string, name: string, origin: Vec2, width: number, depth: number, roomId = newId()): Command => ({
+  label: `${name} anlegen`,
+  run: (h) =>
+    updateFloor(h, floorId, (f) => {
+      if (!(width > 0 && depth > 0)) return f
+      const { x, y } = origin
+      const pts = [
+        { x, y },
+        { x: x + width, y },
+        { x: x + width, y: y + depth },
+        { x, y: y + depth },
+      ]
+      const walls = pts.map((a, i) => ({ id: newId(), a, b: pts[(i + 1) % 4], thickness: DEFAULTS.wallThickness, height: DEFAULTS.wallHeight }))
+      return { ...f, walls: [...f.walls, ...walls], rooms: [...f.rooms, { id: roomId, name, polygon: pts }] }
+    }),
+})
+
 export const setUnderlay = (floorId: string, underlay: Underlay | undefined): Command => ({
   label: underlay ? 'Vorlage einfügen' : 'Vorlage entfernen',
   run: (h) => updateFloor(h, floorId, (f) => ({ ...f, underlay })),

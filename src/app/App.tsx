@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { updateFurniture } from '../core/commands'
 import { PlanEditor } from '../features/plan-editor/PlanEditor'
 import { Library } from '../features/library/Library'
+import { RoomFromPhoto } from '../features/photo-measure/RoomFromPhoto'
 import { Icon } from './icons'
 import { Inspector } from './Inspector'
 import { useFloor, useHome, useStore, type Scope3d, type Tool } from './store'
@@ -204,6 +205,8 @@ export function App() {
           </>
         )}
       </main>
+
+      {s.photoOpen && <RoomFromPhoto floor={floor} onClose={() => s.setPhotoOpen(false)} />}
 
       <aside key={s.tool === 'furniture' ? 'library' : (s.selection?.id ?? 'floor')} className={s.selection || s.tool === 'furniture' ? 'side open' : 'side'}>{s.tool === 'furniture' ? <Library /> : <Inspector floor={floor} />}</aside>
     </div>

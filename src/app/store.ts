@@ -51,6 +51,9 @@ interface State {
   toggleLowWalls: () => void
   /** Grundriss-Foto als Vorlage der aktuellen Etage hinterlegen */
   loadUnderlay: (file: Blob) => Promise<void>
+  /** Dialog „Raum aus Foto vermessen“ */
+  photoOpen: boolean
+  setPhotoOpen: (open: boolean) => void
 }
 
 const LAST_HOME_KEY = 'raumplaner.lastHome'
@@ -129,6 +132,8 @@ export const useStore = create<State>((set, get) => {
     view: readPref<ViewMode>(VIEW_KEY, ['2d', '3d'], '2d'),
     scope3d: 'floor',
     lowWalls: false,
+    photoOpen: false,
+    setPhotoOpen: (photoOpen) => set({ photoOpen, view: photoOpen ? '2d' : get().view }),
 
     async init() {
       let homes: HomeSummary[]

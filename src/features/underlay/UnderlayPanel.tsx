@@ -69,6 +69,11 @@ export function UnderlayPanel({ floor }: { floor: Floor }) {
         </>
       )}
       {error && <p className="error">{error}</p>}
+      <h3 className="sub">Raumfoto</h3>
+      <p className="hint">Kein Grundriss zur Hand? Ein normales Foto vom Raum reicht: vier Bodenecken antippen, eine Länge eingeben.</p>
+      <button type="button" className="wide" onClick={() => useStore.getState().setPhotoOpen(true)}>
+        Raum aus Foto vermessen
+      </button>
     </section>
   )
 }

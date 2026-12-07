@@ -185,6 +185,28 @@ button.wide { width: 100%; min-height: 44px; }
 .plan.tool-underlay { cursor: move; }
 .draft-bar .unit input { width: 90px; min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 16px; background: var(--paper); }
 
+/* Raum aus Foto */
+.underlay-panel h3.sub { margin-top: 18px; }
+.photo-modal { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.photo-modal header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.photo-modal h2 { margin: 0; font-size: 18px; }
+.photo-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0; }
+.photo-stage { position: relative; min-height: 0; background: #111; display: grid; place-items: center; }
+.photo-stage svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.photo-empty { max-width: 420px; padding: 24px; text-align: center; color: #eee; display: grid; gap: 16px; justify-items: center; }
+.photo-stage .quad { fill: rgb(47 91 234 / .18); stroke: #fff; }
+.photo-stage .edge1 { stroke: #ffcf33; }
+.photo-stage .corner { fill: rgb(47 91 234 / .35); stroke: #fff; cursor: grab; }
+.photo-stage .corner-label { fill: #fff; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 6px; pointer-events: none; }
+.photo-panel { background: var(--paper); border-left: 1px solid var(--line); padding: 16px; overflow-y: auto; }
+.photo-panel .result { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin: 4px 0 10px; }
+.photo-panel .result dt { color: var(--mute); }
+.photo-panel .result dd { margin: 0; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .photo-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .photo-panel { border-left: 0; border-top: 1px solid var(--line); max-height: 46vh; }
+}
+
 /* Bibliothek */
 .search { display: flex; align-items: center; gap: 8px; position: relative; margin-bottom: 10px; color: var(--mute); }
 .search .icon { position: absolute; left: 12px; }
