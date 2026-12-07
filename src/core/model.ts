@@ -111,6 +111,9 @@ export const DEFAULTS = {
   wallThickness: 0.12,
   wallHeight: 2.5,
   floorHeight: 2.75,
+  /** Rohbaumaße neuer Öffnungen in m */
+  door: { width: 0.885, height: 2.01, sill: 0 },
+  window: { width: 1.01, height: 1.26, sill: 0.9 },
 } as const
 
 export const newId = (): string => crypto.randomUUID()

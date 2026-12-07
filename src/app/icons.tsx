@@ -1,0 +1,32 @@
+/** Schlichte Linien-Symbole (24er Raster), Farbe über currentColor */
+const paths: Record<string, string> = {
+  select: 'M5 3l13 7-6 1.5L9 18z',
+  wall: 'M3 6h18M3 18h18M6 6v12M18 6v12',
+  room: 'M4 4h16v16H4zM4 12h7v8',
+  door: 'M5 21V3h10v18M15 21h4M5 21H3M12 12h.01M15 3l4 2v14',
+  window: 'M4 4h16v16H4zM12 4v16M4 12h16',
+  furniture: 'M4 12V8a2 2 0 012-2h12a2 2 0 012 2v4M3 12h18v5H3zM5 17v2M19 17v2',
+  undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
+  redo: 'M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3',
+  plan: 'M3 3h18v18H3zM3 9h8M11 3v18M11 15h10',
+  cube: 'M12 2l9 5v10l-9 5-9-5V7zM12 12l9-5M12 12v10M12 12L3 7',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  copy: 'M8 8h12v12H8zM4 16V4h12',
+  rotl: 'M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8M3 3v5h5',
+  rotr: 'M21 12a9 9 0 11-9-9 9 9 0 016.4 2.6L21 8M21 3v5h-5',
+  plus: 'M12 5v14M5 12h14',
+  close: 'M6 6l12 12M18 6L6 18',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
+  house: 'M3 11l9-7 9 7M5 10v10h14V10',
+  layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
+  focus: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z',
+  walls: 'M3 20h18M5 20v-6h4v6M10 20v-9h4v9M15 20v-4h4v4',
+}
+
+export function Icon({ name, size = 20 }: { name: keyof typeof paths | string; size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="icon">
+      <path d={paths[name] ?? ''} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}

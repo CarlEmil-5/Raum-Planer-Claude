@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { createHome } from '../core/model'
-import { createLocalRepository, exportHome, importHome } from './storage'
+import { createLocalRepository, createMemoryRepository, exportHome, importHome } from './storage'
 
 describe('Lokale Speicherung', () => {
   it('speichert, listet und lädt ein Haus', async () => {
@@ -28,5 +28,18 @@ describe('Lokale Speicherung', () => {
   it('exportiert und importiert verlustfrei', () => {
     const home = createHome('Export')
     expect(importHome(exportHome(home))).toEqual(home)
+  })
+})
+
+describe('Speicher im Arbeitsspeicher', () => {
+  it('speichert, listet und schützt neuere Stände', async () => {
+    const repo = createMemoryRepository()
+    const home = createHome('Notfall')
+    await repo.save({ ...home, revision: 5 })
+    await repo.save({ ...home, revision: 2, name: 'alt' })
+    expect((await repo.get(home.id))?.revision).toBe(5)
+    expect(await repo.list()).toHaveLength(1)
+    await repo.remove(home.id)
+    expect(await repo.list()).toHaveLength(0)
   })
 })
