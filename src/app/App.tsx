@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { updateFurniture } from '../core/commands'
 import { PlanEditor } from '../features/plan-editor/PlanEditor'
+import { ExportMenu } from '../features/export/ExportMenu'
 import { Library } from '../features/library/Library'
 import { RoomFromPhoto } from '../features/photo-measure/RoomFromPhoto'
 import { Icon } from './icons'
@@ -17,6 +18,7 @@ const TOOLS: { id: Tool; label: string; key: string; hint: string; draws?: boole
   { id: 'door', label: 'Tür', key: 'T', hint: 'Auf eine Wand tippen setzt eine Tür (88,5 × 201 cm).', draws: true },
   { id: 'window', label: 'Fenster', key: 'F', hint: 'Auf eine Wand tippen setzt ein Fenster (101 × 126 cm, Brüstung 90 cm).', draws: true },
   { id: 'furniture', label: 'Möbel', key: 'M', hint: 'Möbel aus der Bibliothek wählen.' },
+  { id: 'measure', label: 'Messen', key: 'L', hint: 'Punkte antippen misst Strecken und addiert sie. Fängt an Wandoberflächen, Ecken und Möbelkanten, Alt misst frei. Esc beginnt neu.', draws: true },
 ]
 
 function SaveBadge() {
@@ -152,6 +154,7 @@ export function App() {
           <button type="button" className="icon-btn" onClick={s.redo} disabled={!s.history?.future.length} title="Wiederholen (Cmd+Umschalt+Z)" aria-label="Wiederholen">
             <Icon name="redo" />
           </button>
+          <ExportMenu home={home} floor={floor} />
           <SaveBadge />
         </div>
       </header>
