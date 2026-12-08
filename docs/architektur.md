@@ -26,6 +26,8 @@ infra/     (Speicherung lokal, später Supabase-Sync, Home-Assistant-Adapter)
 ## 2D und 3D aus einer Quelle
 
 - Möbel bestehen aus einfachen Körpern (`furnitureParts` in `src/core/catalog.ts`). Daraus entstehen das Symbol im Plan (Draufsicht), das Vorschaubild in der Bibliothek und das 3D-Modell. So passen alle drei immer zusammen.
+- Passt-Prüfung (`src/core/fit.ts`): rein rechnerisch aus der Etage abgeleitet, nichts davon wird gespeichert. Rechtecke werden mit dem Trennachsen-Test verglichen, die Erreichbarkeit über ein 10-cm-Raster mit Flutfüllung ab der Haustür. Das Ergebnis wird je Etagen-Objekt zwischengespeichert, weil Etagen unveränderlich sind.
+- Rundgang (`src/core/walk.ts`): Kollision als Kreis gegen Wandstrecken, siehe ADR 0005.
 - Wände mit Türen und Fenstern zerlegt `wallPieces` in massive Quader (Wandstücke, Brüstung, Sturz). Das ist einfacher und robuster als boolesche Operationen und läuft flüssig auf dem iPhone.
 - Eckpunkte verschiebt `moveVertexInFloor`: Wandenden und Raumecken am selben Punkt wandern gemeinsam, Öffnungen bleiben in ihrer Wand.
 - Die 3D-Ansicht wird erst beim Umschalten geladen (eigenes Bundle), der Start bleibt schnell.

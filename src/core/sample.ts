@@ -77,7 +77,7 @@ export function createSampleHome(now = new Date()): Home {
   put('tv-board', 3.4, 0.38)
   put('sofa-3', 3.4, 3.2, 180)
   put('coffee-table', 3.4, 2.0)
-  put('armchair', 5.3, 2.0, 90)
+  put('armchair', 4.85, 2.0, 90)
   put('dining-table', 1.2, 2.2, 90)
   put('chair', 0.55, 1.8, -90)
   put('chair', 0.55, 2.6, -90)
@@ -101,11 +101,11 @@ export function createSampleHome(now = new Date()): Home {
   put('wall-cabinet', 6.4, 0.325)
   put('wall-cabinet', 7.0, 0.325)
   put('wall-cabinet', 8.4, 0.325)
-  put('round-table', 8.6, 2.0)
-  put('pendant', 8.6, 2.0)
-  put('plant', 9.6, 2.65)
-  put('chair', 8.6, 1.3)
-  put('chair', 8.6, 2.7, 180)
+  put('round-table', 8.6, 2.2)
+  put('pendant', 8.6, 2.2)
+  put('plant', 6.35, 2.6)
+  put('chair', 7.75, 2.2, -90)
+  put('chair', 9.45, 2.2, 90)
 
   put('bed-160', 2.5, 6.3, 180)
   put('nightstand', 1.4, 7.12, 180)
@@ -116,7 +116,7 @@ export function createSampleHome(now = new Date()): Home {
   put('bedside-lamp', 3.6, 7.12, 180)
   put('curtain', 2.5, 7.29, 180)
   put('art', 4.92, 5.6, 90)
-  put('plant', 4.6, 4.9)
+  put('plant', 4.6, 6.85)
 
   put('bathtub', 6.25, 6.97)
   put('toilet', 5.36, 5.3, -90)
@@ -129,9 +129,9 @@ export function createSampleHome(now = new Date()): Home {
   put('monitor', 8.7, 7.15, 180)
   put('desk-lamp', 9.2, 7.12, 180)
   put('art', 7.58, 5.7, -90)
-  put('plant', 9.55, 4.85)
+  put('plant', 7.85, 6.0)
 
-  put('coat-rack', 8.4, 3.25)
+  put('coat-rack', 8.3, 3.25)
   put('art', 7.0, 3.08)
 
   return { ...home, revision: 1 }

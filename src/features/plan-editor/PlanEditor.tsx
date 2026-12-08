@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { checkFitCached } from '../../core/fit'
 import { footprint, furnitureParts } from '../../core/catalog'
 import { addOpening, addRoom, addWall, calibrateUnderlay, clampOpening, moveVertex, moveVertexInFloor, updateFurniture, updateOpening, updateUnderlay } from '../../core/commands'
 import {
@@ -143,6 +144,14 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     }
     return floor
   }, [floor, drag])
+  // Passt-Prüfung läuft live mit, auch während ein Möbel gezogen wird
+  const fitIssues = useMemo(() => checkFitCached(shown), [shown])
+  const fitBy = useMemo(() => {
+    const m = new Map<string, 'error' | 'warn'>()
+    for (const i of fitIssues) for (const id of i.furnitureIds) if (m.get(id) !== 'error') m.set(id, i.severity)
+    return m
+  }, [fitIssues])
+  const blockedDoors = useMemo(() => new Set(fitIssues.flatMap((i) => (i.openingId ? [i.openingId] : []))), [fitIssues])
 
   const snapPoints = useMemo(() => {
     const pts: Vec2[] = []
@@ -495,11 +504,12 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   }
 
   const renderFurniture = (f: Furniture) => {
+    const fit = fitBy.get(f.id)
     const parts = furnitureParts(f.shape, f.size).sort((a, b) => a.y + a.h - (b.y + b.h))
     return (
       <g
         key={f.id}
-        className={isSel('furniture', f.id) ? 'furn sel' : 'furn'}
+        className={`furn${isSel('furniture', f.id) ? ' sel' : ''}${fit ? ` fit-${fit}` : ''}`}
         transform={`translate(${sx(f.position.x)} ${sy(f.position.y)}) rotate(${f.rotation}) scale(${view.scale})`}
       >
         {parts.map((p, i) =>
@@ -569,7 +579,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
         </g>
 
         <g className="openings">
-          {shown.openings.map((o) => renderOpening(o, isSel('opening', o.id) ? 'sel' : ''))}
+          {shown.openings.map((o) => renderOpening(o, `${isSel('opening', o.id) ? 'sel' : ''}${blockedDoors.has(o.id) ? ' fit-error' : ''}`))}
           {preview && renderOpening(preview, 'draft')}
         </g>
 
@@ -613,6 +623,17 @@ export function PlanEditor({ floor }: { floor: Floor }) {
               </g>
             )
           })}
+        </g>
+
+        {/* Passt-Prüfung: Hinweiszeichen an jeder Problemstelle */}
+        <g className="fit-marks" aria-hidden="true">
+          {fitIssues.map((i) => (
+            <g key={i.key} className={i.severity} transform={`translate(${sx(i.at.x)} ${sy(i.at.y)})`}>
+              <title>{i.message}</title>
+              <circle r={9} />
+              <text y={4}>!</text>
+            </g>
+          ))}
         </g>
 
         {handles.map((h, i) => {

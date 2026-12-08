@@ -40,6 +40,13 @@ Phase 3, Schritt 3 (Rundgang in 3D):
 - Darstellung „Modern“ (Holz- und Fliesenböden, Glas, Deckenleuchten, Himmel, weiche Schatten, Umgebungsverdeckung) oder „Modell“ (Ton)
 - Beispielwohnung mit Vorhängen, Bildern, Lampen, Bücherregal, Pflanzen und TV-Wand
 
+Phase 3, Schritt 4 (Passt-Prüfung):
+
+- Prüft live beim Einrichten: Möbel überschneiden sich, ragen in Wände, Türen gehen nicht ganz auf, Durchgänge zugestellt
+- Platzbedarf nach Richtwerten (angelehnt an DIN 18011): 70 cm vor Schränken und Küchenzeilen, 50 cm neben dem Bett, 60 cm breite Wege
+- Erreichbarkeit: ein Raster prüft von der Haustür aus, ob jedes Möbel und jeder Raum zu Fuß erreichbar ist
+- Im Plan rot (Fehler) oder orange (Hinweis) markiert, Liste im Inspector, Antippen springt zum Möbel
+
 ## Bedienung
 
 | Aktion | Mac |
