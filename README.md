@@ -47,11 +47,17 @@ Phase 3, Schritt 4 (Passt-Prüfung):
 - Erreichbarkeit: ein Raster prüft von der Haustür aus, ob jedes Möbel und jeder Raum zu Fuß erreichbar ist
 - Im Plan rot (Fehler) oder orange (Hinweis) markiert, Liste im Inspector, Antippen springt zum Möbel
 
+Phase 3, Schritt 5 (Messen und Export):
+
+- Messwerkzeug (L): Strecken antippen, Längen je Abschnitt und gesamt; fängt an Wandoberflächen, Ecken und Möbelkanten (lichte Maße), Alt misst frei
+- Export je Etage als druckfertiger Plan auf A4 quer mit rundem Maßstab (1:50, 1:75 …), Maßstabsbalken, Raumnamen, Flächen und Außenmaßen
+- Drucken oder als PDF sichern, Bild (PNG, doppelte Auflösung) oder Vektor (SVG); auf iPhone und iPad über das Teilen-Menü
+
 ## Bedienung
 
 | Aktion | Mac |
 | --- | --- |
-| Auswählen / Wand / Raum / Tür / Fenster / Möbel | V / W / R / T / F / M |
+| Auswählen / Wand / Raum / Tür / Fenster / Möbel / Messen | V / W / R / T / F / M / L |
 | Möbel verschieben | ziehen, Pfeiltasten (1 cm), Umschalt + Pfeil (10 cm) |
 | Ecke verschieben | Wand oder Raum wählen, runden Griff ziehen |
 | Wandkette beenden | Doppelklick oder Esc |
