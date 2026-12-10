@@ -1,4 +1,4 @@
-import { DEFAULTS, createFloor, newId, type Floor, type Furniture, type Home, type Opening, type Underlay, type Vec2, type Wall } from './model'
+import { DEFAULTS, createFloor, newId, type Fixture, type Floor, type Furniture, type Home, type Opening, type Underlay, type Vec2, type Wall } from './model'
 import { dist, samePoint, setLength } from './geometry'
 
 /**
@@ -103,8 +103,8 @@ export const deleteElement = (floorId: string, kind: ElementKind, id: string): C
     updateFloor(h, floorId, (f) => {
       switch (kind) {
         case 'wall':
-          // Öffnungen in der Wand verschwinden mit
-          return { ...f, walls: f.walls.filter((w) => w.id !== id), openings: f.openings.filter((o) => o.wallId !== id) }
+          // Öffnungen und Schalter in der Wand verschwinden mit
+          return { ...f, walls: f.walls.filter((w) => w.id !== id), openings: f.openings.filter((o) => o.wallId !== id), fixtures: f.fixtures.filter((x) => x.wallId !== id) }
         case 'room':
           return { ...f, rooms: f.rooms.filter((r) => r.id !== id) }
         case 'opening':
@@ -148,6 +148,21 @@ export const updateFurniture = (floorId: string, id: string, patch: Partial<Omit
   label: 'Möbel ändern',
   run: (h) =>
     updateFloor(h, floorId, (f) => ({ ...f, furniture: f.furniture.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
+})
+
+export const addFixture = (floorId: string, fixture: Fixture): Command => ({
+  label: `${fixture.name} setzen`,
+  run: (h) => updateFloor(h, floorId, (f) => ({ ...f, fixtures: [...f.fixtures, fixture] })),
+})
+
+export const updateFixture = (floorId: string, id: string, patch: Partial<Omit<Fixture, 'id'>>): Command => ({
+  label: 'Schalter ändern',
+  run: (h) =>
+    updateFloor(h, floorId, (f) => {
+      const cur = f.fixtures.find((x) => x.id === id)
+      if (!cur || Object.entries(patch).every(([k, v]) => JSON.stringify(cur[k as keyof Fixture]) === JSON.stringify(v))) return f
+      return { ...f, fixtures: f.fixtures.map((x) => (x.id === id ? { ...x, ...patch } : x)) }
+    }),
 })
 
 /** Rechteckiger Raum mit vier Wänden in einem Schritt (z. B. aus der Foto-Vermessung). */

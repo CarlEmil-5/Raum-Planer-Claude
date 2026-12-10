@@ -1,12 +1,14 @@
 import { Edges, RoundedBox } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
+import { control, deviceState } from '../../app/devices'
+import { fixturePose } from '../../core/fixtures'
 import * as THREE from 'three'
 import { furnitureParts, type Part } from '../../core/catalog'
-import { centroid, dist, wallPieces } from '../../core/geometry'
-import type { Floor, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
+import { centroid, dist, pointInPolygon, wallPieces } from '../../core/geometry'
+import type { Fixture, Floor, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
 import type { Look3d, Selection } from '../../app/store'
-import { finishFor, floorKind, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
+import { finishFor, floorKind, SLAT, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
 
 /**
  * Das Gebäude in 3D, direkt aus dem Datenmodell. Zwei Darstellungen:
@@ -29,6 +31,9 @@ export interface BuildingEvents {
 interface Ctx extends BuildingEvents {
   look: Look3d
   selection: Selection | null
+  rooms: Room[]
+  /** Wie weit jedes Fenster per Rollladen geschlossen ist (0 bis 1) */
+  shutters: Map<string, number>
 }
 
 function Mat({ f, selected, side }: { f: Finish; selected?: boolean; side?: THREE.Side }) {
@@ -85,18 +90,92 @@ function RoomFloor({ room, elevation, ctx, walk }: { room: Room; elevation: numb
 function Ceiling({ room, height }: { room: Room; height: number }) {
   const geo = useMemo(() => new THREE.ShapeGeometry(polygonShape(room.polygon)), [room.polygon])
   useEffect(() => () => geo.dispose(), [geo])
+  return (
+    <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, height, 0]} castShadow>
+      <meshStandardMaterial color={SURFACES.ceiling.color} roughness={0.95} side={THREE.DoubleSide} />
+    </mesh>
+  )
+}
+
+/**
+ * Deckenleuchte eines Raums, gesteuert über den Lichtschalter. level 0 = aus, 1 = volle Helligkeit.
+ * Das Licht bleibt eingehängt (Stärke 0), damit Schalten keine Shader neu übersetzt und nicht ruckelt.
+ */
+function RoomLamp({ room, height, level, fixture }: { room: Room; height: number; level: number; fixture: boolean }) {
   const c = centroid(room.polygon)
   return (
     <group>
-      <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, height, 0]} castShadow>
-        <meshStandardMaterial color={SURFACES.ceiling.color} roughness={0.95} side={THREE.DoubleSide} />
+      {fixture && (
+        <mesh position={[c.x, height - 0.03, c.y]}>
+          <cylinderGeometry args={[0.18, 0.2, 0.05, 32]} />
+          <meshStandardMaterial color={level > 0 ? '#ffffff' : '#ecebe8'} emissive="#ffe6c4" emissiveIntensity={1.9 * level} roughness={0.6} />
+        </mesh>
+      )}
+      <pointLight position={[c.x, height - 0.25, c.y]} intensity={6.5 * level} decay={2} distance={10} color="#fff0dc" />
+    </group>
+  )
+}
+
+/** Rollladen außen vor dem Fenster, fährt von oben herunter */
+function Shutter({ width, top, height, closure, z, clay }: { width: number; top: number; height: number; closure: number; z: number; clay: boolean }) {
+  const h = Math.max(0.001, height * closure)
+  const tex = useMemo(() => {
+    const t = slatTexture().clone()
+    t.needsUpdate = true
+    return t
+  }, [])
+  useEffect(() => () => tex.dispose(), [tex])
+  useEffect(() => {
+    tex.repeat.set(1, h / SLAT)
+    tex.offset.set(0, 0)
+  }, [tex, h])
+  if (closure < 0.005) return null
+  return (
+    <mesh position={[0, top - h / 2, z]} scale={[width, h, 0.014]} castShadow receiveShadow>
+      <boxGeometry args={[1, 1, 1]} />
+      {clay ? <meshStandardMaterial color={CLAY.base} roughness={1} /> : <meshStandardMaterial map={tex} roughness={0.55} metalness={0.15} />}
+    </mesh>
+  )
+}
+
+/** Licht- bzw. Rollladenschalter an der Wand. Erstes Antippen wählt ihn aus (Steueranzeige), weiteres Antippen schaltet. */
+function SwitchModel({ fx, floor, ctx }: { fx: Fixture; floor: Floor; ctx: Ctx }) {
+  const { point, normal } = fixturePose(floor, fx)
+  const sel = ctx.selection?.kind === 'fixture' && ctx.selection.id === fx.id
+  const st = deviceState(fx)
+  const lit = st?.kind === 'light' ? st.on : st?.kind === 'cover' ? st.target !== null : false
+  const plate: Finish = sel ? { color: SELECTED, roughness: 0.4 } : ctx.look === 'modern' ? { color: '#f6f4ef', roughness: 0.35 } : { color: CLAY.soft, roughness: 1 }
+  const rocker: Finish = ctx.look === 'modern' ? { color: '#fbfaf7', roughness: 0.3 } : { color: CLAY.soft, roughness: 1 }
+  const onClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!isClick(e)) return
+    e.stopPropagation()
+    if (sel) control(fx, { type: 'toggle' })
+    else ctx.onSelect?.({ kind: 'fixture', id: fx.id })
+  }
+  return (
+    <group position={[point.x + normal.x * 0.002, floor.elevation + fx.mountHeight, point.y + normal.y * 0.002]} rotation={[0, Math.atan2(normal.x, normal.y), 0]} onClick={onClick}>
+      <mesh position={[0, 0, 0.006]} castShadow>
+        <boxGeometry args={[0.086, 0.086, 0.012]} />
+        <Mat f={plate} />
       </mesh>
-      {/* Deckenleuchte mit warmem Licht */}
-      <mesh position={[c.x, height - 0.03, c.y]}>
-        <cylinderGeometry args={[0.18, 0.2, 0.05, 32]} />
-        <meshStandardMaterial color="#ffffff" emissive="#ffe6c4" emissiveIntensity={1.6} />
+      {fx.kind === 'blind' ? (
+        <>
+          <Box size={[0.056, 0.026, 0.008]} position={[0, 0.015, 0.016]} f={rocker} castShadow={false} />
+          <Box size={[0.056, 0.026, 0.008]} position={[0, -0.015, 0.016]} f={rocker} castShadow={false} />
+        </>
+      ) : (
+        <Box size={[0.058, 0.058, 0.008]} position={[0, 0, 0.016]} f={rocker} castShadow={false} />
+      )}
+      {/* Kontrollleuchte: warm bei Licht an, blau während der Rollladen fährt */}
+      <mesh position={[0, -0.034, 0.0125]}>
+        <boxGeometry args={[0.012, 0.003, 0.002]} />
+        <meshStandardMaterial color="#222" emissive={fx.kind === 'blind' ? '#6fb4ff' : '#ffb347'} emissiveIntensity={lit ? 3 : 0} />
       </mesh>
-      <pointLight position={[c.x, height - 0.25, c.y]} intensity={5} decay={2} distance={10} color="#fff0dc" />
+      {/* Größere, unsichtbare Trefferfläche für Finger */}
+      <mesh position={[0, 0, 0.03]}>
+        <boxGeometry args={[0.2, 0.22, 0.06]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
     </group>
   )
 }
@@ -193,6 +272,21 @@ function WallModel({ wall, openings, elevation, cut, ctx }: { wall: Wall; openin
         pieces
           .filter((p) => p.bottom < 1e-6)
           .map((p, i) => <Box key={`b${i}`} size={[p.to - p.from, 0.07, t + 0.024]} position={[(p.from + p.to) / 2, 0.035, 0]} f={SURFACES.baseboard} castShadow={false} />)}
+      {openings.map((o) => {
+        const c = o.kind === 'window' ? (ctx.shutters.get(o.id) ?? 0) : 0
+        if (c <= 0 || o.sill >= top) return null
+        // Außenseite: die Seite ohne Raum; liegen auf beiden Seiten Räume, die Gegenseite der Normalen
+        const u = { x: (wall.b.x - wall.a.x) / len, y: (wall.b.y - wall.a.y) / len }
+        const mid = { x: wall.a.x + u.x * o.offset, y: wall.a.y + u.y * o.offset }
+        const probe = { x: mid.x - u.y * (t / 2 + 0.25), y: mid.y + u.x * (t / 2 + 0.25) }
+        const inner = ctx.rooms.some((r) => pointInPolygon(probe, r.polygon))
+        const h = Math.min(o.height, top - o.sill)
+        return (
+          <group key={`s${o.id}`} position={[o.offset, 0, 0]}>
+            <Shutter width={o.width - 0.01} top={o.sill + h} height={h} closure={c} z={(inner ? -1 : 1) * (t / 2 - 0.012)} clay={!modern} />
+          </group>
+        )
+      })}
       {openings.map((o) =>
         o.kind === 'window' ? (
           modern ? (
@@ -262,6 +356,8 @@ export function FloorModel({
   selection,
   low,
   walk,
+  lights,
+  shutters,
   ...events
 }: {
   floor: Floor
@@ -271,8 +367,13 @@ export function FloorModel({
   low: boolean
   /** Rundgang: Decken und Deckenleuchten */
   walk: boolean
+  /** Helligkeit je Raum aus den Lichtschaltern (0 bis 1) */
+  lights: Map<string, number>
+  shutters: Map<string, number>
 } & BuildingEvents) {
-  const ctx: Ctx = { look, selection, ...events }
+  const ctx: Ctx = { look, selection, rooms: floor.rooms, shutters, ...events }
+  // Räume mit Lichtschalter haben eine steuerbare Leuchte; ohne Schalter brennt im Rundgang wie bisher ein Grundlicht
+  const switched = new Set(floor.fixtures.flatMap((f) => (f.kind === 'switch' && f.roomId ? [f.roomId] : [])))
   const wallH = floor.walls.length ? Math.min(...floor.walls.map((w) => w.height)) : 2.5
   return (
     <group>
@@ -288,6 +389,12 @@ export function FloorModel({
           <FurnitureModel key={f.id} item={f} elevation={floor.elevation} ctx={ctx} />
         ))}
       {walk && floor.rooms.map((r) => <Ceiling key={r.id} room={r} height={floor.elevation + wallH} />)}
+      {floor.rooms
+        .filter((r) => walk || switched.has(r.id))
+        .map((r) => (
+          <RoomLamp key={`l${r.id}`} room={r} height={floor.elevation + wallH} level={switched.has(r.id) ? (lights.get(r.id) ?? 0) : 1} fixture={walk} />
+        ))}
+      {!low && floor.fixtures.filter((f) => f.kind === 'switch' || f.kind === 'blind').map((f) => <SwitchModel key={f.id} fx={f} floor={floor} ctx={ctx} />)}
     </group>
   )
 }

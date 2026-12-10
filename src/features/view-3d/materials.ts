@@ -165,3 +165,25 @@ export function tileTexture(): THREE.Texture {
 
 /** Bodenbelag nach Raumname: Bad, WC, Küche, Flur gefliest, sonst Holz */
 export const floorKind = (roomName: string): 'tiles' | 'wood' => (/bad|wc|dusche|küche|kueche|flur|diele|hwr|keller/i.test(roomName) ? 'tiles' : 'wood')
+
+let slatTex: THREE.Texture | null = null
+
+/** Rollladen-Lamellen: helle Profile mit dunkler Fuge, eine Lamelle pro Bildhöhe (repeat.y = Höhe / Lamellenhöhe) */
+export function slatTexture(): THREE.Texture {
+  if (slatTex) return slatTex
+  slatTex = canvasTexture((g, s) => {
+    const grd = g.createLinearGradient(0, 0, 0, s)
+    grd.addColorStop(0, '#f0eee9')
+    grd.addColorStop(0.55, '#dedbd4')
+    grd.addColorStop(0.86, '#c9c5bd')
+    grd.addColorStop(0.9, '#8f8a82')
+    grd.addColorStop(1, '#b9b4ab')
+    g.fillStyle = grd
+    g.fillRect(0, 0, s, s)
+  }, 64)
+  slatTex.repeat.set(1, 1)
+  return slatTex
+}
+
+/** Höhe einer Rollladenlamelle in m */
+export const SLAT = 0.045

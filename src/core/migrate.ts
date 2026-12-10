@@ -11,5 +11,7 @@ export function migrateHome(raw: unknown): Home {
   if (version > SCHEMA_VERSION) throw new Error(`Haus stammt aus einer neueren App-Version (Schema ${version})`)
   // 1 → 2: optionale Grundriss-Vorlage pro Etage, sonst unverändert
   if (version <= 1) data = { ...data, schemaVersion: 2 }
+  // 2 → 3: Schalter bekommen optionale Felder für Wandlage, Raum, Fenster und Dimmbarkeit, sonst unverändert
+  if (version <= 2) data = { ...data, schemaVersion: 3 }
   return Home.parse(data)
 }

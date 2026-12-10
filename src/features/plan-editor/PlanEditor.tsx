@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { checkFitCached } from '../../core/fit'
 import { measureTargets, pathLength, snapMeasure } from '../../core/measure'
 import { footprint, furnitureParts } from '../../core/catalog'
-import { addOpening, addRoom, addWall, calibrateUnderlay, clampOpening, moveVertex, moveVertexInFloor, updateFurniture, updateOpening, updateUnderlay } from '../../core/commands'
+import { addFixture, addOpening, addRoom, addWall, calibrateUnderlay, clampOpening, moveVertex, moveVertexInFloor, updateFixture, updateFurniture, updateOpening, updateUnderlay } from '../../core/commands'
+import { fixturePose, SWITCH_LABEL, switchOnWall } from '../../core/fixtures'
 import {
   bounds,
   centroid,
@@ -18,7 +19,8 @@ import {
   snapToGrid,
   snapToPoints,
 } from '../../core/geometry'
-import { DEFAULTS, type Floor, type Furniture, type Opening, type Vec2, type Wall } from '../../core/model'
+import { DEFAULTS, type Fixture, type Floor, type Furniture, type Opening, type Vec2, type Wall } from '../../core/model'
+import { deviceState, useDeviceVersion } from '../../app/devices'
 import { useAssetUrl } from '../../app/assets'
 import { useStore, type Selection } from '../../app/store'
 
@@ -28,6 +30,8 @@ const GRID_SNAP = 0.05
 const SNAP_PX = 12
 const HIT_PX = 8
 const HANDLE_PX = 14
+/** Schaltersymbol: Radius in Pixeln (wächst mit dem Zoom bis 9 px) und Abstand vor der Wand */
+const fixRadius = (scale: number) => Math.min(9, Math.max(5.5, scale * 0.1))
 /** Ab dieser Bewegung in Pixeln wird aus einem Tippen ein Verschieben */
 const TAP_SLOP = 10
 const MIN_SCALE = 8
@@ -46,6 +50,7 @@ type Drag =
   | { type: 'furniture'; id: string; start: Vec2; orig: Vec2; to: Vec2 }
   | { type: 'vertex'; from: Vec2; to: Vec2 }
   | { type: 'opening'; id: string; offset: number }
+  | { type: 'fixture'; id: string; offset: number }
   | { type: 'underlay'; start: Vec2; orig: Vec2; to: Vec2 }
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s))
@@ -75,6 +80,10 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   const select = useStore((s) => s.select)
   const dispatch = useStore((s) => s.dispatch)
   const setTool = useStore((s) => s.setTool)
+  const switchKind = useStore((s) => s.switchKind)
+  const setSwitchKind = useStore((s) => s.setSwitchKind)
+  // Gerätezustände (Licht an, Rollladenstellung) zeichnen das Symbol live mit
+  useDeviceVersion()
   const underlayUrl = useAssetUrl(floor.underlay?.assetId)
   const [calibCm, setCalibCm] = useState('')
 
@@ -133,6 +142,9 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     if (drag.type === 'furniture') return { ...floor, furniture: floor.furniture.map((f) => (f.id === drag.id ? { ...f, position: drag.to } : f)) }
     if (drag.type === 'vertex') return moveVertexInFloor(floor, drag.from, drag.to)
     if (drag.type === 'underlay' && floor.underlay) return { ...floor, underlay: { ...floor.underlay, origin: drag.to } }
+    if (drag.type === 'fixture') {
+      return { ...floor, fixtures: floor.fixtures.map((x) => (x.id === drag.id ? { ...x, offset: drag.offset } : x)) }
+    }
     if (drag.type === 'opening') {
       return {
         ...floor,
@@ -206,6 +218,19 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     return clampOpening({ id: 'draft', wallId: hit.wall.id, kind: tool, offset, ...d }, len)
   }
 
+  /** Vorschau des Schalter-Werkzeugs: Schalter auf der Wand unter dem Zeiger */
+  const switchDraft = (p: Vec2 | null): Fixture | null => {
+    if (!p || tool !== 'switch') return null
+    const hit = wallAt(p)
+    return hit ? switchOnWall(floor, switchKind, hit.wall, hit.along, p, 'draft') : null
+  }
+  /** Mittelpunkt des Schaltersymbols: etwas vor der Wand, damit es nicht in der Wand verschwindet */
+  const fixtureAt = (fl: Floor, fx: Fixture) => {
+    const { point, normal } = fixturePose(fl, fx)
+    const k = (fixRadius(view.scale) + 3) / view.scale
+    return { x: point.x + normal.x * k, y: point.y + normal.y * k, point, normal }
+  }
+
   const handles = useMemo(() => {
     if (tool !== 'select' || !selection) return []
     if (selection.kind === 'wall') {
@@ -220,6 +245,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
 
   const hitTest = (p: Vec2): Selection | null => {
     const tol = HIT_PX / view.scale
+    for (const fx of [...shown.fixtures].reverse()) if (dist(p, fixtureAt(shown, fx)) <= (fixRadius(view.scale) + 4) / view.scale) return { kind: 'fixture', id: fx.id }
     for (const f of [...drawOrder].reverse()) if (f.size.h > 0.05 && pointInPolygon(p, footprint(f.position, f.rotation, f.size.w, f.size.d))) return { kind: 'furniture', id: f.id }
     for (const o of floor.openings) {
       const w = floor.walls.find((x) => x.id === o.wallId)
@@ -244,6 +270,14 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       const id = crypto.randomUUID()
       dispatch(addOpening(floor.id, rest, id))
       select({ kind: 'opening', id })
+      return
+    }
+    if (tool === 'switch') {
+      const fx = switchDraft(raw)
+      if (!fx) return
+      const id = crypto.randomUUID()
+      dispatch(addFixture(floor.id, switchOnWall(floor, switchKind, floor.walls.find((w) => w.id === fx.wallId)!, fx.offset!, raw, id)))
+      select({ kind: 'fixture', id })
       return
     }
     if (tool === 'measure') {
@@ -312,6 +346,9 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       } else if (hit?.kind === 'opening') {
         const o = floor.openings.find((x) => x.id === hit.id)!
         setDrag({ type: 'opening', id: o.id, offset: o.offset })
+      } else if (hit?.kind === 'fixture') {
+        const fx = floor.fixtures.find((x) => x.id === hit.id)!
+        if (fx.wallId && fx.offset !== undefined) setDrag({ type: 'fixture', id: fx.id, offset: fx.offset })
       } else if (!hit || hit.kind === 'room') {
         startPan(e)
       }
@@ -373,6 +410,14 @@ export function PlanEditor({ floor }: { floor: Floor }) {
         const o = floor.openings.find((x) => x.id === drag.id)
         const w = o && floor.walls.find((x) => x.id === o.wallId)
         if (w) setDrag({ ...drag, offset: Math.round(projectOnSegment(raw, w.a, w.b).along / 0.01) * 0.01 })
+      } else if (drag.type === 'fixture') {
+        const fx = floor.fixtures.find((x) => x.id === drag.id)
+        const w = fx && floor.walls.find((x) => x.id === fx.wallId)
+        if (w) {
+          const len = dist(w.a, w.b)
+          const along = Math.round(projectOnSegment(raw, w.a, w.b).along / 0.01) * 0.01
+          setDrag({ ...drag, offset: Math.min(Math.max(along, 0.05), Math.max(0.05, len - 0.05)) })
+        }
       }
       return
     }
@@ -398,6 +443,10 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     if (drag.type === 'opening') {
       const o = floor.openings.find((x) => x.id === drag.id)
       if (o && Math.abs(o.offset - drag.offset) > 1e-6) dispatch(updateOpening(floor.id, drag.id, { offset: drag.offset }))
+    }
+    if (drag.type === 'fixture') {
+      const fx = shown.fixtures.find((x) => x.id === drag.id)
+      if (fx && Math.abs((floor.fixtures.find((x) => x.id === drag.id)?.offset ?? 0) - drag.offset) > 1e-6) dispatch(updateFixture(floor.id, drag.id, { offset: drag.offset, position: fixturePose(shown, fx).point }))
     }
     setDrag(null)
   }
@@ -471,6 +520,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   const last = draft.at(-1)
   const isSel = (kind: string, id: string) => selection?.kind === kind && selection.id === id
   const preview = openingDraft(cursor)
+  const switchPreview = switchDraft(cursor)
 
   const zoom = (factor: number) =>
     moveView((v) => {
@@ -507,6 +557,34 @@ export function PlanEditor({ floor }: { floor: Floor }) {
           <>
             <line className="pane" x1={sx(off(p1, -t / 2).x)} y1={sy(off(p1, -t / 2).y)} x2={sx(off(p2, -t / 2).x)} y2={sy(off(p2, -t / 2).y)} />
             <line className="pane" x1={sx(off(p1, t / 2).x)} y1={sy(off(p1, t / 2).y)} x2={sx(off(p2, t / 2).x)} y2={sy(off(p2, t / 2).y)} />
+          </>
+        )}
+      </g>
+    )
+  }
+
+  const renderFixture = (fx: Fixture, cls: string) => {
+    const c = fixtureAt(shown, fx)
+    const st = cls.includes('draft') ? undefined : deviceState(fx)
+    const on = st?.kind === 'light' && st.on
+    const closed = st?.kind === 'cover' ? 1 - st.position / 100 : 0
+    const x = sx(c.x)
+    const y = sy(c.y)
+    const r = fixRadius(view.scale)
+    return (
+      <g key={fx.id} className={`fixture ${fx.kind}${on ? ' on' : ''} ${cls}`}>
+        <title>{fx.name}</title>
+        <line className="stem" x1={sx(c.point.x)} y1={sy(c.point.y)} x2={x - c.normal.x * r} y2={y - c.normal.y * r} />
+        {fx.kind === 'blind' ? (
+          <>
+            <rect className="body" x={x - r} y={y - r} width={2 * r} height={2 * r} rx={3} />
+            {closed > 0.01 && <rect className="fill" x={x - r + 2} y={y - r + 2} width={2 * r - 4} height={(2 * r - 4) * closed} rx={1.5} />}
+            <path className="glyph" d={`M ${x - r * 0.45} ${y - r * 0.1} l ${r * 0.45} ${-r * 0.45} l ${r * 0.45} ${r * 0.45} M ${x - r * 0.45} ${y + r * 0.2} l ${r * 0.45} ${r * 0.45} l ${r * 0.45} ${-r * 0.45}`} />
+          </>
+        ) : (
+          <>
+            <circle className="body" cx={x} cy={y} r={r} />
+            <path className="glyph" d={`M ${x - r * 0.7} ${y + r * 0.7} L ${x + r * 0.7} ${y - r * 0.7}`} />
           </>
         )}
       </g>
@@ -591,6 +669,11 @@ export function PlanEditor({ floor }: { floor: Floor }) {
         <g className="openings">
           {shown.openings.map((o) => renderOpening(o, `${isSel('opening', o.id) ? 'sel' : ''}${blockedDoors.has(o.id) ? ' fit-error' : ''}`))}
           {preview && renderOpening(preview, 'draft')}
+        </g>
+
+        <g className="fixtures">
+          {shown.fixtures.map((fx) => renderFixture(fx, isSel('fixture', fx.id) ? 'sel' : ''))}
+          {switchPreview && renderFixture(switchPreview, 'draft')}
         </g>
 
         {view.scale >= 25 && (
@@ -758,6 +841,22 @@ export function PlanEditor({ floor }: { floor: Floor }) {
               Neu
             </button>
           )}
+          <button type="button" className="primary small" onClick={() => setTool('select')}>
+            Fertig
+          </button>
+        </div>
+      )}
+
+      {tool === 'switch' && (
+        <div className="draft-bar">
+          <div className="seg" role="group" aria-label="Schalterart">
+            {(['switch', 'blind'] as const).map((k) => (
+              <button key={k} type="button" className={switchKind === k ? 'on' : ''} onClick={() => setSwitchKind(k)}>
+                {SWITCH_LABEL[k]}
+              </button>
+            ))}
+          </div>
+          <span>auf eine Wand tippen</span>
           <button type="button" className="primary small" onClick={() => setTool('select')}>
             Fertig
           </button>
