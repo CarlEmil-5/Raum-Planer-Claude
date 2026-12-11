@@ -9,6 +9,8 @@ const TICK_MS = 100
  */
 export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): DeviceProvider {
   const states = new Map<string, DeviceState>(load(storage))
+  // Geräte, die schon einmal geschaltet oder vorbelegt wurden (nicht nur gelesen)
+  const known = new Set(states.keys())
   const listeners = new Set<() => void>()
   let timer: ReturnType<typeof setInterval> | undefined
   let version = 0
@@ -21,7 +23,7 @@ export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'>
   const save = () => {
     try {
       // Fahrende Rollläden werden mit ihrem Ziel gespeichert, damit sie nach dem Neuladen dort stehen
-      const plain = [...states].map(([k, s]) => [k, s.kind === 'cover' && s.target !== null ? { ...s, position: s.target, target: null } : s])
+      const plain = [...states].filter(([k]) => known.has(k)).map(([k, s]) => [k, s.kind === 'cover' && s.target !== null ? { ...s, position: s.target, target: null } : s])
       storage?.setItem(STORE_KEY, JSON.stringify(plain))
     } catch {
       /* ohne Speicher geht es auch */
@@ -65,7 +67,16 @@ export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'>
       const next = reduceDevice(cur, action)
       if (next === cur) return
       states.set(k, next)
+      known.add(k)
       if (next.kind === 'cover' && next.target !== null && !timer) timer = setInterval(tick, TICK_MS)
+      save()
+      changed()
+    },
+    seed(ref, state) {
+      const k = key(ref, state.kind)
+      if (known.has(k)) return
+      known.add(k)
+      states.set(k, state)
       save()
       changed()
     },

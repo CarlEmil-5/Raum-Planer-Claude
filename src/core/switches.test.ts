@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addFixture, deleteElement, moveVertex, updateFixture } from './commands'
-import { defaultState, describeState, reduceDevice, roomLighting, shutterClosure, stepCover, type CoverState, type DeviceState } from './devices'
+import { defaultState, describeState, isTvShape, reduceDevice, roomLighting, shutterClosure, stepCover, type CoverState, type DeviceState } from './devices'
 import { fixturePose, switchOnWall, windowsOfRoom } from './fixtures'
 import { exec, startHistory } from './history'
 import { migrateHome } from './migrate'
@@ -120,5 +120,28 @@ describe('Gerätezustand', () => {
     const shut = shutterClosure(floor, stateOf)
     expect(shut.size).toBe(5) // 3 Wohnzimmer, 1 Schlafzimmer, 1 Arbeitszimmer
     expect([...shut.values()].every((v) => v === 0.75)).toBe(true)
+  })
+})
+
+describe('Fernseher', () => {
+  it('schaltet ein und aus, ignoriert Licht- und Rollladenbefehle', () => {
+    let s = defaultState('media')
+    expect(describeState(s)).toBe('Aus')
+    s = reduceDevice(s, { type: 'toggle' })
+    expect(s).toEqual({ kind: 'media', on: true })
+    expect(reduceDevice(s, { type: 'turn_on' })).toBe(s)
+    expect(reduceDevice(s, { type: 'close' })).toBe(s)
+    expect(reduceDevice(s, { type: 'turn_off' })).toEqual({ kind: 'media', on: false })
+  })
+
+  it('Beispielwohnung hat einen steuerbaren Fernseher im Wohnzimmer', () => {
+    const tvs = createSampleHome().floors[0].furniture.filter((f) => isTvShape(f.shape))
+    expect(tvs).toHaveLength(1)
+    expect(tvs[0].device).toMatchObject({ provider: 'demo' })
+    expect(tvs[0].device!.ref).toMatch(/^media_player\./)
+  })
+
+  it('migriert Häuser aus Schema 3', () => {
+    expect(migrateHome({ ...createHome('Alt'), schemaVersion: 3 }).schemaVersion).toBe(SCHEMA_VERSION)
   })
 })

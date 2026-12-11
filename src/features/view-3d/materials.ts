@@ -187,3 +187,60 @@ export function slatTexture(): THREE.Texture {
 
 /** Höhe einer Rollladenlamelle in m */
 export const SLAT = 0.045
+
+let glowTex: THREE.Texture | null = null
+
+/** Weicher, runder Lichtschein (Mitte hell, Rand durchsichtig) für Licht auf dem Boden */
+export function glowTexture(): THREE.Texture {
+  if (glowTex) return glowTex
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')!
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+  grd.addColorStop(0, 'rgba(255,255,255,1)')
+  grd.addColorStop(0.45, 'rgba(255,255,255,.55)')
+  grd.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = grd
+  g.fillRect(0, 0, 128, 128)
+  glowTex = new THREE.CanvasTexture(c)
+  glowTex.colorSpace = THREE.SRGBColorSpace
+  return glowTex
+}
+
+let tvTex: THREE.Texture | null = null
+
+/** Fernsehbild: ruhige Landschaft im Abendlicht (selbst gezeichnet, keine Downloads) */
+export function tvTexture(): THREE.Texture {
+  if (tvTex) return tvTex
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 288
+  const g = c.getContext('2d')!
+  const sky = g.createLinearGradient(0, 0, 0, 288)
+  sky.addColorStop(0, '#1d3b72')
+  sky.addColorStop(0.45, '#6f7fc0')
+  sky.addColorStop(0.7, '#f3a26b')
+  sky.addColorStop(1, '#f6d38f')
+  g.fillStyle = sky
+  g.fillRect(0, 0, 512, 288)
+  g.fillStyle = '#fff4d6'
+  g.beginPath()
+  g.arc(330, 190, 26, 0, Math.PI * 2)
+  g.fill()
+  const hill = (y: number, amp: number, color: string, phase: number) => {
+    g.fillStyle = color
+    g.beginPath()
+    g.moveTo(0, 288)
+    for (let x = 0; x <= 512; x += 8) g.lineTo(x, y + Math.sin(x / 70 + phase) * amp + Math.sin(x / 23 + phase * 2) * amp * 0.25)
+    g.lineTo(512, 288)
+    g.fill()
+  }
+  hill(205, 14, '#4c4f8a', 0.5)
+  hill(228, 12, '#2f3767', 2.1)
+  hill(252, 10, '#1b2246', 4.0)
+  tvTex = new THREE.CanvasTexture(c)
+  tvTex.colorSpace = THREE.SRGBColorSpace
+  tvTex.wrapS = THREE.MirroredRepeatWrapping
+  tvTex.repeat.set(0.85, 1)
+  return tvTex
+}

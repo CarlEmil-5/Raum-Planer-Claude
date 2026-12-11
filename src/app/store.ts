@@ -7,6 +7,8 @@ import { exec, redo, startHistory, undo, type History } from '../core/history'
 import { createHome, newId, type Floor, type Home, type Vec2 } from '../core/model'
 import { createSampleHome } from '../core/sample'
 import { prepareImage } from './image'
+import { seedDemoDevices } from './devices'
+import { demoTv, isTvShape } from '../core/devices'
 import { createLocalRepository, createMemoryRepository, type HomeRepository, type HomeSummary } from '../infra/storage'
 
 /** calibrate und underlay sind Hilfswerkzeuge für die Grundriss-Vorlage (aus dem Inspector gestartet) */
@@ -124,6 +126,8 @@ export const useStore = create<State>((set, get) => {
     persist()
   }
   const show = (home: Home) => {
+    // Beispielwohnung: Demo-Licht und Rollläden in einem lebendigen Anfangszustand
+    if (home.name === 'Beispielwohnung') seedDemoDevices(home)
     set({ history: startHistory(home), floorId: home.floors[0].id, selection: null, tool: 'select', walkRoomId: null })
     writePref(LAST_HOME_KEY, home.id)
   }
@@ -226,7 +230,8 @@ export const useStore = create<State>((set, get) => {
       if (!floor) return
       const id = newId()
       const position = placementPoint(floor, selection)
-      get().dispatch(addFurniture(floor.id, { name: item.name, shape: item.shape, size: { ...item.size }, position, rotation: 0, note: '' }, id))
+      // Fernseher kommen gleich als steuerbares (Demo-)Gerät
+      get().dispatch(addFurniture(floor.id, { name: item.name, shape: item.shape, size: { ...item.size }, position, rotation: 0, note: '', ...(isTvShape(item.shape) ? { device: demoTv(id) } : {}) }, id))
       set({ selection: { kind: 'furniture', id }, tool: 'select' })
     },
     setView(view) {

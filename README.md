@@ -62,6 +62,14 @@ Phase 3, Schritt 6 (Licht- und Rollladenschalter):
 - 3D: Schalter an der Wand (antippen wählt aus, nochmal antippen schaltet), Deckenlicht folgt dem Schalter, Rollläden fahren sichtbar vor den Fenstern
 - Steuerung läuft über einen Geräte-Adapter (`DeviceProvider`); jetzt ein Demo-Adapter im Browser, Home Assistant folgt in Phase 4
 
+Phase 3, Schritt 7 (Licht sichtbar, Fernseher, Startgrafik):
+
+- Licht blendet in 3D weich auf, warmer Lichtschein auf dem Boden; Räume mit Licht an sind im Plan warm eingefärbt und in 3D mit Lampenpunkt markiert
+- Rollläden gleiten in 3D, im Plan zeigt ein Balken vor dem Fenster, wie weit sie zu sind
+- Fernseher (Smart-TV) per App ein- und ausschalten: Anzeige im Inspector, Liste der Etage, Bild in 3D (zweimal antippen schaltet)
+- Beispielwohnung startet lebendig: Licht in Wohnzimmer und Küche an, Rollläden im Schlaf- und Arbeitszimmer teils zu
+- Neue, detailreichere Startgrafik mit kleiner Einschalt-Animation
+
 ## Bedienung
 
 | Aktion | Mac |

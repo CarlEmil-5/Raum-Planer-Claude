@@ -5,19 +5,21 @@ import { Icon } from '../../app/icons'
 import { useStore } from '../../app/store'
 import { DeviceControl } from './DeviceControl'
 import { useFixtureState } from './useFixtureState'
-import type { Fixture } from '../../core/model'
+import type { Furniture } from '../../core/model'
+import { isTvShape, type Controllable } from '../../core/devices'
 
-function Row({ floor, f }: { floor: Floor; f: Fixture }) {
+function Row({ floor, f }: { floor: Floor; f: Controllable }) {
   const select = useStore((s) => s.select)
   const s = useFixtureState(f)
-  const lit = s?.kind === 'light' && s.on
+  const lit = (s?.kind === 'light' || s?.kind === 'media') && s.on
+  const isFixture = 'kind' in f
   return (
     <li className={lit ? 'lit' : ''}>
-      <button type="button" className="sw-name" onClick={() => select({ kind: 'fixture', id: f.id })}>
-        <Icon name={f.kind === 'blind' ? 'blind' : 'bulb'} size={18} />
+      <button type="button" className="sw-name" onClick={() => select({ kind: isFixture ? 'fixture' : 'furniture', id: f.id })}>
+        <Icon name={!isFixture ? 'tv' : f.kind === 'blind' ? 'blind' : 'bulb'} size={18} />
         <span>
           <strong>{f.name}</strong>
-          <small>{[roomName(floor, f.roomId), describeState(s)].filter(Boolean).join(' · ')}</small>
+          <small>{[isFixture ? roomName(floor, f.roomId) : 'Gerät', describeState(s)].filter(Boolean).join(' · ')}</small>
         </span>
       </button>
       <DeviceControl fixture={f} compact />
@@ -27,11 +29,11 @@ function Row({ floor, f }: { floor: Floor; f: Fixture }) {
 
 /** Alle Schalter der Etage auf einen Blick, mit schnellem Schalten */
 export function SwitchList({ floor }: { floor: Floor }) {
-  const items = floor.fixtures.filter(isSwitch)
+  const items: Controllable[] = [...floor.fixtures.filter(isSwitch), ...floor.furniture.filter((x: Furniture) => isTvShape(x.shape) && x.device)]
   const setTool = useStore((s) => s.setTool)
   return (
     <div className="switches">
-      <h3>Licht und Rollläden</h3>
+      <h3>Licht, Rollläden und Geräte</h3>
       {items.length ? (
         <ul>
           {items.map((f) => (
