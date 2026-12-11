@@ -9,7 +9,7 @@ app/       (Shell, Store, Inspector)
    │  nutzen
 core/      (Datenmodell, Geometrie, Befehle, Verlauf)  ← reine Funktionen, getestet
    ▲
-infra/     (Speicherung lokal, später Supabase-Sync, Home-Assistant-Adapter)
+infra/     (Speicherung lokal und verschlüsselt, Konten, später Server-Sync, Home-Assistant-Adapter)
 ```
 
 ## Datenfluss
@@ -31,7 +31,8 @@ infra/     (Speicherung lokal, später Supabase-Sync, Home-Assistant-Adapter)
 - Schalter (`src/core/fixtures.ts`, `src/core/devices.ts`): Lage, Raum und Fenster gehören zum Plan und laufen als Befehle; der Gerätezustand (an, Helligkeit, Rollladenstellung) gehört dem Gerät und läuft über einen `DeviceProvider` (`src/infra/devices`), siehe ADR 0006.
 - Wände mit Türen und Fenstern zerlegt `wallPieces` in massive Quader (Wandstücke, Brüstung, Sturz). Das ist einfacher und robuster als boolesche Operationen und läuft flüssig auf dem iPhone.
 - Eckpunkte verschiebt `moveVertexInFloor`: Wandenden und Raumecken am selben Punkt wandern gemeinsam, Öffnungen bleiben in ihrer Wand.
-- Die 3D-Ansicht wird erst beim Umschalten geladen (eigenes Bundle), der Start bleibt schnell.
+- Die 3D-Ansicht wird erst beim Umschalten geladen (eigenes Bundle), der Start bleibt schnell. Ihre Auflösung passt sich über `PerformanceMonitor` der Leistung an.
+- Konten (`src/infra/auth`, `src/app/session.ts`, `src/features/account`): `Root` zeigt erst Anmeldung oder Nutzung ohne Konto, dann die App mit dem Speicher des Kontos. Details und DSGVO-Maßnahmen in ADR 0007.
 
 ## Roadmap
 

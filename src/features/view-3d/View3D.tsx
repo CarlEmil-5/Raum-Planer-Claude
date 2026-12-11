@@ -1,4 +1,4 @@
-import { Environment, Lightformer, OrbitControls, Sky } from '@react-three/drei'
+import { Environment, Lightformer, OrbitControls, PerformanceMonitor, Sky } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
@@ -218,6 +218,8 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   const [pose, setPose] = useState<Pose | null>(null)
   const [input] = useState(() => new WalkInput())
   const [labelLayer] = useState(() => new LabelLayer())
+  // Auflösung passt sich der Leistung an: ruckelt es (z. B. Retina-Laptop im Akkubetrieb), wird sie gesenkt
+  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, 1.75))
   const labelRooms = useMemo(() => (walking ? [] : current.rooms), [walking, current.rooms])
   useEffect(() => {
     labelLayer.setItems(
@@ -248,11 +250,18 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
       <Canvas
         shadows={{ type: THREE.PCFShadowMap }}
         flat={!modern}
-        dpr={[1, 1.75]}
+        dpr={dpr}
         camera={{ fov: 42, position: [10, 10, 10] }}
-        gl={{ antialias: true, preserveDrawingBuffer: false }}
+        // Kantenglättung übernimmt bei „modern“ der Effekt-Composer (MSAA), doppelt kostet nur Leistung
+        gl={{ antialias: !modern, preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
         onPointerMissed={(e) => e.type === 'click' && !walking && select(null)}
       >
+        <PerformanceMonitor
+          flipflops={3}
+          onDecline={() => setDpr((d) => Math.max(1, +(d - 0.25).toFixed(2)))}
+          onIncline={() => setDpr((d) => Math.min(window.devicePixelRatio || 1, 1.75, +(d + 0.25).toFixed(2)))}
+          onFallback={() => setDpr(1)}
+        />
         <color attach="background" args={[modern ? '#ebe7e0' : '#dcd6cc']} />
         {walking && modern && <Sky distance={4500} sunPosition={[-0.6, 0.5, 0.8]} turbidity={6} rayleigh={1.2} mieCoefficient={0.004} />}
         <Lights center={view.target} radius={view.radius} modern={modern} walking={walking} />
