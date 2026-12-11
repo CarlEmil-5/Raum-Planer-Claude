@@ -1,37 +1,13 @@
-import { useState } from 'react'
 import { addFurniture, renameRoom, setWallLength, updateFurniture, updateOpening, updateWall } from '../core/commands'
 import { dist, formatArea, polygonArea } from '../core/geometry'
 import { newId, type Floor } from '../core/model'
 import { FitPanel } from '../features/fit-check/FitPanel'
 import { UnderlayPanel } from '../features/underlay/UnderlayPanel'
+import { CmInput } from './CmInput'
 import { Icon } from './icons'
+import { FixturePanel } from '../features/devices/FixturePanel'
+import { SwitchList } from '../features/devices/SwitchList'
 import { useStore } from './store'
-
-/** Eingabe in cm, die erst bei Enter oder Verlassen übernommen wird. Neu gesetzt über den key, wenn sich der Wert ändert. */
-function CmInput({ label, value, onCommit, min = 1 }: { label: string; value: number; onCommit: (m: number) => void; min?: number }) {
-  const cm = Math.round(value * 1000) / 10
-  const [text, setText] = useState(String(cm))
-  const commit = () => {
-    const n = Number(text.replace(',', '.'))
-    if (Number.isFinite(n) && n >= min) onCommit(n / 100)
-    else setText(String(cm))
-  }
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <span className="unit">
-        <input
-          inputMode="decimal"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-        />
-        cm
-      </span>
-    </label>
-  )
-}
 
 export function Inspector({ floor }: { floor: Floor }) {
   const selection = useStore((s) => s.selection)
@@ -52,11 +28,14 @@ export function Inspector({ floor }: { floor: Floor }) {
           <dd>{floor.furniture.length}</dd>
           <dt>Türen und Fenster</dt>
           <dd>{floor.openings.length}</dd>
+          <dt>Schalter</dt>
+          <dd>{floor.fixtures.length}</dd>
           <dt>Wohnfläche</dt>
           <dd>{formatArea(area)}</dd>
         </dl>
-        <p className="hint">Tippe eine Wand, einen Raum, eine Tür oder ein Möbel an, um Maße und Namen zu ändern.</p>
+        <p className="hint">Tippe eine Wand, einen Raum, eine Tür, ein Möbel oder einen Schalter an, um Maße und Namen zu ändern.</p>
         <FitPanel floor={floor} />
+        <SwitchList floor={floor} />
         <UnderlayPanel floor={floor} />
       </section>
     )
@@ -188,6 +167,11 @@ export function Inspector({ floor }: { floor: Floor }) {
         </div>
       </section>
     )
+  }
+  if (selection.kind === 'fixture') {
+    const fx = floor.fixtures.find((x) => x.id === selection.id)
+    if (!fx) return null
+    return <FixturePanel floor={floor} fixture={fx} onDelete={deleteSelection} />
   }
   return null
 }

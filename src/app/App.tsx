@@ -17,6 +17,7 @@ const TOOLS: { id: Tool; label: string; key: string; hint: string; draws?: boole
   { id: 'room', label: 'Raum', key: 'R', hint: 'Ecken antippen, ersten Punkt erneut antippen oder „Raum schließen“.', draws: true },
   { id: 'door', label: 'Tür', key: 'T', hint: 'Auf eine Wand tippen setzt eine Tür (88,5 × 201 cm).', draws: true },
   { id: 'window', label: 'Fenster', key: 'F', hint: 'Auf eine Wand tippen setzt ein Fenster (101 × 126 cm, Brüstung 90 cm).', draws: true },
+  { id: 'switch', label: 'Schalter', key: 'S', hint: 'Auf eine Wand tippen setzt einen Licht- oder Rollladenschalter auf der Raumseite. Antippen öffnet die Steuerung.', draws: true },
   { id: 'furniture', label: 'Möbel', key: 'M', hint: 'Möbel aus der Bibliothek wählen.' },
   { id: 'measure', label: 'Messen', key: 'L', hint: 'Punkte antippen misst Strecken und addiert sie. Fängt an Wandoberflächen, Ecken und Möbelkanten, Alt misst frei. Esc beginnt neu.', draws: true },
 ]
@@ -95,7 +96,7 @@ export function App() {
           </svg>
         </div>
         <h1>Dein Zuhause, maßgenau in 2D und 3D</h1>
-        <p>Grundriss zeichnen, Türen, Fenster und Möbel einplanen und alles als Ton-Modell von allen Seiten ansehen. Später steuerst du hier auch Licht und Rollläden.</p>
+        <p>Grundriss zeichnen, Türen, Fenster und Möbel einplanen und alles als Ton-Modell von allen Seiten ansehen. Licht und Rollläden setzt du als Schalter ein und steuerst sie direkt im Plan und in 3D.</p>
         <div className="row center">
           <button type="button" className="primary" onClick={() => s.newSampleHome()}>
             Beispielwohnung ansehen

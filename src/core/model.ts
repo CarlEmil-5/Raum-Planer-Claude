@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
  */
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() })
 export type Vec2 = z.infer<typeof Vec2>
@@ -72,10 +72,21 @@ export const Fixture = z.object({
   id: Id,
   kind: FixtureKind,
   name: z.string(),
+  /** Lage im Plan. Bei Wandmontage ergibt sie sich aus Wand, offset und side (siehe fixtures.ts). */
   position: Vec2,
   /** Montagehöhe über Fußboden in m */
   mountHeight: z.number().nonnegative(),
   wallId: Id.optional(),
+  /** Abstand vom Wandanfang (Punkt a) in m, nur bei Wandmontage */
+  offset: z.number().nonnegative().optional(),
+  /** Wandseite: 1 = in Richtung der Wandnormalen n = (-u.y, u.x), -1 = Gegenseite */
+  side: z.union([z.literal(1), z.literal(-1)]).optional(),
+  /** Raum, zu dem der Schalter gehört (Lichtschalter schalten dessen Licht) */
+  roomId: Id.optional(),
+  /** Gesteuerte Fenster (Öffnungs-IDs) bei Rollladenschaltern */
+  targets: z.array(Id).optional(),
+  /** Licht lässt sich dimmen */
+  dimmable: z.boolean().optional(),
   device: DeviceLink.optional(),
 })
 export type Fixture = z.infer<typeof Fixture>

@@ -1,5 +1,6 @@
 import { CATALOG } from './catalog'
-import { addFurniture, addOpening, addRoom, addWall, apply, updateWall, type Command } from './commands'
+import { addFixture, addFurniture, addOpening, addRoom, addWall, apply, updateWall, type Command } from './commands'
+import { switchOnWall, type SwitchKind } from './fixtures'
 import { createHome, newId, type Home } from './model'
 
 /**
@@ -67,6 +68,22 @@ export function createSampleHome(now = new Date()): Home {
   room('Schlafzimmer', [[0, 4.5], [5, 4.5], [5, 7.5], [0, 7.5]])
   room('Bad', [[5, 4.5], [7.5, 4.5], [7.5, 7.5], [5, 7.5]])
   room('Arbeitszimmer', [[7.5, 4.5], [10, 4.5], [10, 7.5], [7.5, 7.5]])
+
+  // Licht- und Rollladenschalter neben den Türen, auf der Raumseite
+  const sw = (kind: SwitchKind, wallId: string, offset: number, x: number, y: number) => {
+    const fl = home.floors[0]
+    const w = fl.walls.find((x) => x.id === wallId)
+    if (w) run(addFixture(f, switchOnWall(fl, kind, w, offset, { x, y })))
+  }
+  sw('switch', wHallLiving, 1.3, 5.8, 4.3)
+  sw('blind', wBedLiving, 3.5, 3.5, 4.3)
+  sw('switch', wKitchen, 2.75, 6.2, 2.75)
+  sw('switch', wEntry, 1.38, 9.8, 4.38)
+  sw('switch', wBedLiving, 3.55, 3.55, 4.7)
+  sw('blind', wBedLiving, 3.25, 3.25, 4.7)
+  sw('switch', wHallBath, 1.3, 7.3, 4.7)
+  sw('switch', wHallOffice, 1.6, 9.1, 4.7)
+  sw('blind', wHallOffice, 1.9, 9.4, 4.7)
 
   const put = (catalogId: string, x: number, y: number, rotation = 0) => {
     const item = CATALOG.find((c) => c.id === catalogId)

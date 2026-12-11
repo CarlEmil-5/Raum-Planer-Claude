@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CatalogItem } from '../core/catalog'
+import type { SwitchKind } from '../core/fixtures'
 import { addFloor, addFurniture, deleteElement, setUnderlay, type Command, type ElementKind } from '../core/commands'
 import { bounds, centroid, polygonArea } from '../core/geometry'
 import { exec, redo, startHistory, undo, type History } from '../core/history'
@@ -9,7 +10,7 @@ import { prepareImage } from './image'
 import { createLocalRepository, createMemoryRepository, type HomeRepository, type HomeSummary } from '../infra/storage'
 
 /** calibrate und underlay sind Hilfswerkzeuge für die Grundriss-Vorlage (aus dem Inspector gestartet) */
-export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'furniture' | 'measure' | 'calibrate' | 'underlay'
+export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'switch' | 'furniture' | 'measure' | 'calibrate' | 'underlay'
 export type ViewMode = '2d' | '3d'
 /** Ausschnitt der 3D-Übersicht: ganzes Haus oder aktuelle Etage */
 export type Scope3d = 'house' | 'floor'
@@ -60,6 +61,9 @@ interface State {
   leaveWalk: () => void
   /** Grundriss-Foto als Vorlage der aktuellen Etage hinterlegen */
   loadUnderlay: (file: Blob) => Promise<void>
+  /** Welche Art das Schalter-Werkzeug setzt */
+  switchKind: SwitchKind
+  setSwitchKind: (k: SwitchKind) => void
   /** Dialog „Raum aus Foto vermessen“ */
   photoOpen: boolean
   setPhotoOpen: (open: boolean) => void
@@ -144,6 +148,8 @@ export const useStore = create<State>((set, get) => {
     look3d: readPref<Look3d>('raumplaner.look3d', ['modern', 'clay'], 'modern'),
     walkRoomId: null,
     photoOpen: false,
+    switchKind: 'switch',
+    setSwitchKind: (switchKind) => set({ switchKind }),
     setPhotoOpen: (photoOpen) => set({ photoOpen, view: photoOpen ? '2d' : get().view }),
 
     async init() {

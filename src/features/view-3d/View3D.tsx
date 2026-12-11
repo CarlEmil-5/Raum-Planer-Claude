@@ -8,6 +8,8 @@ import { bounds, centroid } from '../../core/geometry'
 import type { Floor, Home, Room } from '../../core/model'
 import { roomAt, solidSegments, spawnPoint } from '../../core/walk'
 import { useStore } from '../../app/store'
+import { deviceState, useDeviceVersion } from '../../app/devices'
+import { roomLighting, shutterClosure } from '../../core/devices'
 import { FloorModel } from './Building'
 import { SURFACES } from './materials'
 import { WalkControls, type Pose } from './WalkControls'
@@ -195,12 +197,20 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   const leaveWalk = useStore((s) => s.leaveWalk)
   const setFloor = useStore((s) => s.setFloor)
   const modern = look === 'modern'
+  // Licht und Rollläden folgen dem Gerätezustand
+  const deviceVersion = useDeviceVersion()
 
   const current = home.floors.find((f) => f.id === floorId) ?? home.floors[0]
   const walkRoom = walkRoomId ? current.rooms.find((r) => r.id === walkRoomId) : undefined
   const walking = Boolean(walkRoom)
   const floors = walking || scope === 'floor' ? [current] : home.floors
   const segments = useMemo(() => solidSegments(current), [current])
+  const devices = useMemo(
+    () => new Map(floors.map((f) => [f.id, { lights: roomLighting(f, deviceState), shutters: shutterClosure(f, deviceState) }])),
+    // deviceVersion ändert sich mit jedem Schalten
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [floors, deviceVersion],
+  )
   // Startpunkt nur beim Betreten berechnen, nicht bei jeder Änderung im Raum
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const start = useMemo(() => (walkRoom ? spawnPoint(walkRoom, current) : null), [walkRoomId, current.id])
@@ -260,6 +270,8 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
             selection={selection}
             low={!walking && low && (scope !== 'house' || f.id === current.id)}
             walk={walking}
+            lights={devices.get(f.id)!.lights}
+            shutters={devices.get(f.id)!.shutters}
             onSelect={select}
             onRoom={(room, point) => {
               if (walking) {

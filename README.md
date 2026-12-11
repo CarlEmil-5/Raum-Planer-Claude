@@ -53,11 +53,20 @@ Phase 3, Schritt 5 (Messen und Export):
 - Export je Etage als druckfertiger Plan auf A4 quer mit rundem Maßstab (1:50, 1:75 …), Maßstabsbalken, Raumnamen, Flächen und Außenmaßen
 - Drucken oder als PDF sichern, Bild (PNG, doppelte Auflösung) oder Vektor (SVG); auf iPhone und iPad über das Teilen-Menü
 
+Phase 3, Schritt 6 (Licht- und Rollladenschalter):
+
+- Werkzeug „Schalter“ (S): auf eine Wand tippen setzt einen Licht- oder Rollladenschalter auf der Raumseite (105 cm hoch); Raum und Fenster werden automatisch zugeordnet
+- Antippen öffnet die kleine Steueranzeige: Licht an/aus, dimmen (Regler und 25/50/75/100 %), Rollladen hoch/stopp/runter und Position
+- Verwalten im selben Feld: Name, Art, Raum, gesteuerte Fenster, dimmbar, Montagehöhe, Gerät; im Plan entlang der Wand ziehen
+- Übersicht aller Schalter der Etage mit schnellem Schalten
+- 3D: Schalter an der Wand (antippen wählt aus, nochmal antippen schaltet), Deckenlicht folgt dem Schalter, Rollläden fahren sichtbar vor den Fenstern
+- Steuerung läuft über einen Geräte-Adapter (`DeviceProvider`); jetzt ein Demo-Adapter im Browser, Home Assistant folgt in Phase 4
+
 ## Bedienung
 
 | Aktion | Mac |
 | --- | --- |
-| Auswählen / Wand / Raum / Tür / Fenster / Möbel / Messen | V / W / R / T / F / M / L |
+| Auswählen / Wand / Raum / Tür / Fenster / Schalter / Möbel / Messen | V / W / R / T / F / S / M / L |
 | Möbel verschieben | ziehen, Pfeiltasten (1 cm), Umschalt + Pfeil (10 cm) |
 | Ecke verschieben | Wand oder Raum wählen, runden Griff ziehen |
 | Wandkette beenden | Doppelklick oder Esc |

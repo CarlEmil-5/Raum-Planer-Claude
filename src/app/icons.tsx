@@ -23,6 +23,13 @@ const paths: Record<string, string> = {
   walls: 'M3 20h18M5 20v-6h4v6M10 20v-9h4v9M15 20v-4h4v4',
   measure: 'M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2',
   share: 'M12 3v12M7 8l5-5 5 5M5 13v6h14v-6',
+  switch: 'M7 3h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2zM10 7h4v10h-4zM10 12h4',
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z',
+  blind: 'M4 3h16M5 3v14h14V3M5 7h14M5 11h14M12 17v4M10 21h4',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  stop: 'M7 7h10v10H7z',
+  power: 'M12 3v8M7.5 6.5a7 7 0 109 0',
 }
 
 export function Icon({ name, size = 20 }: { name: keyof typeof paths | string; size?: number }) {
