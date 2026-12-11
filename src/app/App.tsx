@@ -4,6 +4,7 @@ import { PlanEditor } from '../features/plan-editor/PlanEditor'
 import { ExportMenu } from '../features/export/ExportMenu'
 import { Library } from '../features/library/Library'
 import { RoomFromPhoto } from '../features/photo-measure/RoomFromPhoto'
+import { AccountButton } from '../features/account/AccountButton'
 import { HeroArt } from './HeroArt'
 import { Icon } from './icons'
 import { Inspector } from './Inspector'
@@ -86,6 +87,9 @@ export function App() {
   if (!home || !floor) {
     return (
       <main className="empty">
+        <div className="empty-account">
+          <AccountButton />
+        </div>
         <div className="hero-art">
           <HeroArt />
         </div>
@@ -151,6 +155,7 @@ export function App() {
           </button>
           <ExportMenu home={home} floor={floor} />
           <SaveBadge />
+          <AccountButton />
         </div>
       </header>
 

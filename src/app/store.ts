@@ -69,6 +69,8 @@ interface State {
   /** Dialog „Raum aus Foto vermessen“ */
   photoOpen: boolean
   setPhotoOpen: (open: boolean) => void
+  /** Anderen Speicher verwenden (je Konto eigener Speicher). Speichert offene Änderungen vorher. */
+  switchWorkspace: (repo: HomeRepository) => Promise<void>
 }
 
 const LAST_HOME_KEY = 'raumplaner.lastHome'
@@ -155,6 +157,16 @@ export const useStore = create<State>((set, get) => {
     switchKind: 'switch',
     setSwitchKind: (switchKind) => set({ switchKind }),
     setPhotoOpen: (photoOpen) => set({ photoOpen, view: photoOpen ? '2d' : get().view }),
+
+    async switchWorkspace(repo) {
+      if (saveTimer) {
+        clearTimeout(saveTimer)
+        saveTimer = undefined
+        const h = get().history?.present
+        if (h) await get().repo.save(h).catch((e) => console.error('Speichern fehlgeschlagen', e))
+      }
+      set({ repo, storage: 'local', homes: [], history: null, floorId: null, selection: null, walkRoomId: null, tool: 'select', saveState: 'saved' })
+    },
 
     async init() {
       let homes: HomeSummary[]

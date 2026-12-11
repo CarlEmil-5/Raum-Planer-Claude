@@ -14,7 +14,7 @@ Smart-Home-Raumplaner als Web-App (TypeScript, React, Vite). Zielgeräte: MacBoo
 ## Struktur
 
 - `src/core/` reine Logik ohne React und ohne Browser-APIs: Datenmodell (`model.ts`, Zod-Schemas), Geometrie, Befehle, Verlauf. Alles hier ist unit-getestet.
-- `src/infra/` Anbindung an die Außenwelt: lokale Speicherung (Dexie/IndexedDB). Später Supabase-Sync und Smart-Home-Adapter.
+- `src/infra/` Anbindung an die Außenwelt: lokale Speicherung (Dexie/IndexedDB), verschlüsselter Speicher je Konto, lokale Konten (`infra/auth`). Später Server-Sync und Smart-Home-Adapter.
 - `src/features/<name>/` je Funktion ein Modul (z. B. `plan-editor`). Features kennen `core` und den Store, nicht einander.
 - `src/app/` Shell, globaler Store (Zustand), Inspector.
 - `docs/` Architektur und Entscheidungen (ADR, eine Datei pro Entscheidung).
@@ -26,3 +26,4 @@ Smart-Home-Raumplaner als Web-App (TypeScript, React, Vite). Zielgeräte: MacBoo
 - Neue Felder im Datenmodell: Schema in `model.ts` erweitern, `SCHEMA_VERSION` erhöhen und eine Migration ergänzen.
 - Smart-Home-Zugriff nur über einen `DeviceProvider`-Adapter (kommt in Phase 4), nie direkt aus UI-Komponenten.
 - Keine Geheimnisse (Tokens, Schlüssel) im Code oder im Repository.
+- Konten nur über die Schnittstelle `AuthProvider`. Personenbezogene Daten nur verschlüsselt speichern; neue Datenarten im Datenschutzhinweis ergänzen und `PRIVACY_VERSION` erhöhen (ADR 0007).
