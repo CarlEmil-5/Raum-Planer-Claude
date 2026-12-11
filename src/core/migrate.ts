@@ -13,5 +13,7 @@ export function migrateHome(raw: unknown): Home {
   if (version <= 1) data = { ...data, schemaVersion: 2 }
   // 2 → 3: Schalter bekommen optionale Felder für Wandlage, Raum, Fenster und Dimmbarkeit, sonst unverändert
   if (version <= 2) data = { ...data, schemaVersion: 3 }
+  // 3 → 4: Möbel können ein Gerät haben (Fernseher), sonst unverändert
+  if (version <= 3) data = { ...data, schemaVersion: 4 }
   return Home.parse(data)
 }

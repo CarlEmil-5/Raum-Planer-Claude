@@ -4,6 +4,7 @@ import { PlanEditor } from '../features/plan-editor/PlanEditor'
 import { ExportMenu } from '../features/export/ExportMenu'
 import { Library } from '../features/library/Library'
 import { RoomFromPhoto } from '../features/photo-measure/RoomFromPhoto'
+import { HeroArt } from './HeroArt'
 import { Icon } from './icons'
 import { Inspector } from './Inspector'
 import { useFloor, useHome, useStore, type Tool } from './store'
@@ -85,18 +86,11 @@ export function App() {
   if (!home || !floor) {
     return (
       <main className="empty">
-        <div className="hero-art" aria-hidden="true">
-          <svg viewBox="0 0 240 150">
-            <path className="h-floor" d="M20 100 L120 50 L220 100 L120 150 Z" />
-            <path className="h-wall-l" d="M20 100 L120 50 L120 10 L20 60 Z" />
-            <path className="h-wall-r" d="M120 50 L220 100 L220 60 L120 10 Z" />
-            <path className="h-sofa" d="M70 112 L110 92 L130 102 L90 122 Z" />
-            <path className="h-sofa-back" d="M70 112 L110 92 L110 82 L70 102 Z" />
-            <path className="h-table" d="M140 112 L160 102 L180 112 L160 122 Z" />
-          </svg>
+        <div className="hero-art">
+          <HeroArt />
         </div>
         <h1>Dein Zuhause, maßgenau in 2D und 3D</h1>
-        <p>Grundriss zeichnen, Türen, Fenster und Möbel einplanen und alles als Ton-Modell von allen Seiten ansehen. Licht und Rollläden setzt du als Schalter ein und steuerst sie direkt im Plan und in 3D.</p>
+        <p>Grundriss zeichnen, Türen, Fenster und Möbel einplanen und alles als Ton-Modell von allen Seiten ansehen. Licht, Rollläden und Fernseher steuerst du direkt im Plan und in 3D.</p>
         <div className="row center">
           <button type="button" className="primary" onClick={() => s.newSampleHome()}>
             Beispielwohnung ansehen

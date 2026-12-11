@@ -7,6 +7,8 @@ import { CmInput } from './CmInput'
 import { Icon } from './icons'
 import { FixturePanel } from '../features/devices/FixturePanel'
 import { SwitchList } from '../features/devices/SwitchList'
+import { TvPanel } from '../features/devices/TvPanel'
+import { isTvShape } from '../core/devices'
 import { useStore } from './store'
 
 export function Inspector({ floor }: { floor: Floor }) {
@@ -120,6 +122,7 @@ export function Inspector({ floor }: { floor: Floor }) {
     const rot = (d: number) => set({ rotation: (((f.rotation + d) % 360) + 360) % 360 })
     return (
       <section className="inspector">
+        {isTvShape(f.shape) && <TvPanel floor={floor} item={f} />}
         <FitPanel floor={floor} furnitureId={f.id} />
         <label className="field">
           <span>Name</span>

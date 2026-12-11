@@ -1,6 +1,7 @@
 import { CATALOG } from './catalog'
 import { addFixture, addFurniture, addOpening, addRoom, addWall, apply, updateWall, type Command } from './commands'
 import { switchOnWall, type SwitchKind } from './fixtures'
+import { demoTv, isTvShape, type DeviceState } from './devices'
 import { createHome, newId, type Home } from './model'
 
 /**
@@ -88,7 +89,8 @@ export function createSampleHome(now = new Date()): Home {
   const put = (catalogId: string, x: number, y: number, rotation = 0) => {
     const item = CATALOG.find((c) => c.id === catalogId)
     if (!item) throw new Error(`Unbekannte Vorlage ${catalogId}`)
-    run(addFurniture(f, { name: item.name, shape: item.shape, size: { ...item.size }, position: { x, y }, rotation, note: '' }))
+    const id = newId()
+    run(addFurniture(f, { name: item.name, shape: item.shape, size: { ...item.size }, position: { x, y }, rotation, note: '', ...(isTvShape(item.shape) ? { device: demoTv(id) } : {}) }, id))
   }
   put('rug', 3.4, 2.0)
   put('tv-board', 3.4, 0.38)
@@ -152,4 +154,16 @@ export function createSampleHome(now = new Date()): Home {
   put('art', 7.0, 3.08)
 
   return { ...home, revision: 1 }
+}
+
+/**
+ * So steht die Beispielwohnung beim ersten Öffnen da: abends im Wohnzimmer und in der Küche Licht an,
+ * im Schlafzimmer der Rollladen fast zu, im Arbeitszimmer halb. Gilt nur, solange die Geräte noch nie geschaltet wurden.
+ */
+export const SAMPLE_DEVICE_STATES: Record<string, DeviceState> = {
+  'Licht Wohnen & Essen': { kind: 'light', on: true, brightness: 75 },
+  'Licht Küche': { kind: 'light', on: true, brightness: 100 },
+  'Rollladen Wohnen & Essen': { kind: 'cover', position: 100, target: null },
+  'Rollladen Schlafzimmer': { kind: 'cover', position: 20, target: null },
+  'Rollladen Arbeitszimmer': { kind: 'cover', position: 55, target: null },
 }

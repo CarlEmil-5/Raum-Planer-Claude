@@ -1,14 +1,14 @@
 import { Edges, RoundedBox } from '@react-three/drei'
-import type { ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
 import { control, deviceState } from '../../app/devices'
 import { fixturePose } from '../../core/fixtures'
 import * as THREE from 'three'
 import { furnitureParts, type Part } from '../../core/catalog'
-import { centroid, dist, pointInPolygon, wallPieces } from '../../core/geometry'
+import { bounds, centroid, dist, pointInPolygon, wallPieces } from '../../core/geometry'
 import type { Fixture, Floor, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
 import type { Look3d, Selection } from '../../app/store'
-import { finishFor, floorKind, SLAT, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
+import { finishFor, floorKind, glowTexture, SLAT, tvTexture, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
 
 /**
  * Das Gebäude in 3D, direkt aus dem Datenmodell. Zwei Darstellungen:
@@ -97,44 +97,109 @@ function Ceiling({ room, height }: { room: Room; height: number }) {
   )
 }
 
+/** Annäherung an einen Zielwert, unabhängig von der Bildrate (rate = 1/Sekunden) */
+const approach = (cur: number, target: number, rate: number, dt: number) => (Math.abs(target - cur) < 0.002 ? target : cur + (target - cur) * (1 - Math.exp(-rate * Math.min(dt, 0.1))))
+
 /**
  * Deckenleuchte eines Raums, gesteuert über den Lichtschalter. level 0 = aus, 1 = volle Helligkeit.
- * Das Licht bleibt eingehängt (Stärke 0), damit Schalten keine Shader neu übersetzt und nicht ruckelt.
+ * Schalten blendet weich: erst glüht die Leuchte auf, dann füllt warmes Licht den Raum, auf dem Boden
+ * zeigt ein Lichtschein auch in der Übersicht, wo Licht brennt. Das Licht bleibt eingehängt (Stärke 0),
+ * damit Schalten keine Shader neu übersetzt und nicht ruckelt.
  */
-function RoomLamp({ room, height, level, fixture }: { room: Room; height: number; level: number; fixture: boolean }) {
+function RoomLamp({ room, elevation, height, level, walk }: { room: Room; elevation: number; height: number; level: number; walk: boolean }) {
   const c = centroid(room.polygon)
+  const b = bounds(room.polygon)!
+  const shown = useRef(level)
+  const light = useRef<THREE.PointLight>(null)
+  const lamp = useRef<THREE.Mesh>(null)
+  const lampMat = useRef<THREE.MeshStandardMaterial>(null)
+  const pool = useRef<THREE.Mesh>(null)
+  const poolMat = useRef<THREE.MeshBasicMaterial>(null)
+  useFrame((_, dt) => {
+    // An geht etwas langsamer (Aufglühen), aus etwas schneller
+    shown.current = approach(shown.current, level, level > shown.current ? 3.2 : 5, dt)
+    const v = shown.current
+    if (light.current) light.current.intensity = 15 * v * v * (3 - 2 * v)
+    if (lampMat.current) {
+      lampMat.current.emissiveIntensity = 2.2 * Math.min(1, v * 1.6)
+      lampMat.current.color.set(v > 0.05 ? '#ffffff' : '#ecebe8')
+    }
+    if (lamp.current) lamp.current.visible = walk || v > 0.01
+    if (poolMat.current) poolMat.current.opacity = (walk ? 0.08 : 0.42) * v
+    if (pool.current) pool.current.visible = v > 0.01
+  })
   return (
     <group>
-      {fixture && (
-        <mesh position={[c.x, height - 0.03, c.y]}>
-          <cylinderGeometry args={[0.18, 0.2, 0.05, 32]} />
-          <meshStandardMaterial color={level > 0 ? '#ffffff' : '#ecebe8'} emissive="#ffe6c4" emissiveIntensity={1.9 * level} roughness={0.6} />
-        </mesh>
-      )}
-      <pointLight position={[c.x, height - 0.25, c.y]} intensity={6.5 * level} decay={2} distance={10} color="#fff0dc" />
+      <mesh ref={lamp} position={[c.x, height - 0.03, c.y]}>
+        <cylinderGeometry args={[0.18, 0.2, 0.05, 32]} />
+        <meshStandardMaterial ref={lampMat} color="#ecebe8" emissive="#ffe6c4" emissiveIntensity={0} roughness={0.6} />
+      </mesh>
+      <mesh ref={pool} position={[c.x, elevation + 0.012, c.y]} rotation={[-Math.PI / 2, 0, 0]} scale={[(b.max.x - b.min.x) * 0.95, (b.max.y - b.min.y) * 0.95, 1]} renderOrder={2}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial ref={poolMat} map={glowTexture()} color="#ffad42" transparent opacity={0} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <pointLight ref={light} position={[c.x, height - 0.25, c.y]} intensity={0} decay={2} distance={10} color="#ffe2bd" />
     </group>
   )
 }
 
-/** Rollladen außen vor dem Fenster, fährt von oben herunter */
+/** Rollladen außen vor dem Fenster, fährt von oben herunter und folgt der Stellung des Geräts gleitend */
 function Shutter({ width, top, height, closure, z, clay }: { width: number; top: number; height: number; closure: number; z: number; clay: boolean }) {
-  const h = Math.max(0.001, height * closure)
   const tex = useMemo(() => {
     const t = slatTexture().clone()
     t.needsUpdate = true
     return t
   }, [])
   useEffect(() => () => tex.dispose(), [tex])
-  useEffect(() => {
+  const mesh = useRef<THREE.Mesh>(null)
+  const shown = useRef(closure)
+  useFrame((_, dt) => {
+    shown.current = approach(shown.current, closure, 10, dt)
+    const m = mesh.current
+    if (!m) return
+    const h = Math.max(0.001, height * shown.current)
+    m.visible = shown.current > 0.005
+    m.scale.set(width, h, 0.014)
+    m.position.set(0, top - h / 2, z)
     tex.repeat.set(1, h / SLAT)
-    tex.offset.set(0, 0)
-  }, [tex, h])
-  if (closure < 0.005) return null
+  })
   return (
-    <mesh position={[0, top - h / 2, z]} scale={[width, h, 0.014]} castShadow receiveShadow>
+    <mesh ref={mesh} visible={false} castShadow receiveShadow>
       <boxGeometry args={[1, 1, 1]} />
       {clay ? <meshStandardMaterial color={CLAY.base} roughness={1} /> : <meshStandardMaterial map={tex} roughness={0.55} metalness={0.15} />}
     </mesh>
+  )
+}
+
+/** Bild des Fernsehers: blendet beim Einschalten auf (mit kurzem Aufleuchten), wirft etwas Licht in den Raum */
+function TvScreen({ part, on }: { part: Part; on: boolean }) {
+  const mat = useRef<THREE.MeshBasicMaterial>(null)
+  const light = useRef<THREE.PointLight>(null)
+  const shown = useRef(on ? 1 : 0)
+  useFrame((state, dt) => {
+    shown.current = approach(shown.current, on ? 1 : 0, on ? 4 : 9, dt)
+    const v = shown.current
+    // Beim Einschalten kurz heller (wie ein echter Bildschirm), danach ruhiges, leicht lebendiges Bild
+    const flash = on ? Math.max(0, 1 - v) * 1.2 * v : 0
+    const life = 0.94 + 0.06 * Math.sin(state.clock.elapsedTime * 1.7)
+    if (mat.current) {
+      mat.current.opacity = v
+      mat.current.color.setScalar(Math.min(1.6, (0.85 + flash) * life))
+      // Bild wandert ganz langsam, damit es lebendig wirkt
+      if (mat.current.map) mat.current.map.offset.x = (state.clock.elapsedTime * 0.01) % 1
+    }
+    if (light.current) light.current.intensity = 1.6 * v
+  })
+  const w = part.w - 0.03
+  const h = part.h - 0.03
+  return (
+    <group position={[part.x, part.y + part.h / 2, part.z + part.d / 2 + 0.002]}>
+      <mesh>
+        <planeGeometry args={[w, h]} />
+        <meshBasicMaterial ref={mat} map={tvTexture()} transparent opacity={0} toneMapped={false} />
+      </mesh>
+      <pointLight ref={light} position={[0, 0, 0.5]} intensity={0} distance={4} decay={2} color="#9cc4ff" />
+    </group>
   )
 }
 
@@ -273,8 +338,9 @@ function WallModel({ wall, openings, elevation, cut, ctx }: { wall: Wall; openin
           .filter((p) => p.bottom < 1e-6)
           .map((p, i) => <Box key={`b${i}`} size={[p.to - p.from, 0.07, t + 0.024]} position={[(p.from + p.to) / 2, 0.035, 0]} f={SURFACES.baseboard} castShadow={false} />)}
       {openings.map((o) => {
-        const c = o.kind === 'window' ? (ctx.shutters.get(o.id) ?? 0) : 0
-        if (c <= 0 || o.sill >= top) return null
+        // Fenster mit Rollladen bleiben eingehängt, damit auch das Hochfahren bis ganz offen gleitet
+        if (o.kind !== 'window' || !ctx.shutters.has(o.id) || o.sill >= top) return null
+        const c = ctx.shutters.get(o.id) ?? 0
         // Außenseite: die Seite ohne Raum; liegen auf beiden Seiten Räume, die Gegenseite der Normalen
         const u = { x: (wall.b.x - wall.a.x) / len, y: (wall.b.y - wall.a.y) / len }
         const mid = { x: wall.a.x + u.x * o.offset, y: wall.a.y + u.y * o.offset }
@@ -333,6 +399,9 @@ function PartMesh({ part, shape, index, selected, modern }: { part: Part; shape:
 function FurnitureModel({ item, elevation, ctx }: { item: Furniture; elevation: number; ctx: Ctx }) {
   const parts = useMemo(() => furnitureParts(item.shape, item.size), [item.shape, item.size])
   const sel = ctx.selection?.kind === 'furniture' && ctx.selection.id === item.id
+  const st = item.device ? deviceState(item) : undefined
+  // Bildschirm = größte dunkle Fläche des Fernsehers
+  const screen = st?.kind === 'media' ? parts.filter((p) => p.tone === 'dark' && p.kind === 'box').sort((a, b) => b.w * b.h - a.w * a.h)[0] : undefined
   return (
     <group
       position={[item.position.x, elevation, item.position.y]}
@@ -340,12 +409,15 @@ function FurnitureModel({ item, elevation, ctx }: { item: Furniture; elevation: 
       onClick={(e) => {
         if (!isClick(e) || !ctx.onSelect) return
         e.stopPropagation()
-        ctx.onSelect({ kind: 'furniture', id: item.id })
+        // Ausgewählter Fernseher: nochmal antippen schaltet ihn
+        if (sel && st?.kind === 'media') control(item, { type: 'toggle' })
+        else ctx.onSelect({ kind: 'furniture', id: item.id })
       }}
     >
       {parts.map((p, i) => (
         <PartMesh key={i} part={p} shape={item.shape} index={i} selected={sel} modern={ctx.look === 'modern'} />
       ))}
+      {screen && st?.kind === 'media' && <TvScreen part={screen} on={st.on} />}
     </group>
   )
 }
@@ -392,7 +464,7 @@ export function FloorModel({
       {floor.rooms
         .filter((r) => walk || switched.has(r.id))
         .map((r) => (
-          <RoomLamp key={`l${r.id}`} room={r} height={floor.elevation + wallH} level={switched.has(r.id) ? (lights.get(r.id) ?? 0) : 1} fixture={walk} />
+          <RoomLamp key={`l${r.id}`} room={r} elevation={floor.elevation} height={floor.elevation + wallH} level={switched.has(r.id) ? (lights.get(r.id) ?? 0) : 1} walk={walk} />
         ))}
       {!low && floor.fixtures.filter((f) => f.kind === 'switch' || f.kind === 'blind').map((f) => <SwitchModel key={f.id} fx={f} floor={floor} ctx={ctx} />)}
     </group>

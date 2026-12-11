@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
  */
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() })
 export type Vec2 = z.infer<typeof Vec2>
@@ -45,6 +45,14 @@ export const Room = z.object({
 })
 export type Room = z.infer<typeof Room>
 
+/** Verknüpfung eines Elements mit einem echten Gerät. Provider-neutral, damit weitere Adapter dazukommen. */
+export const DeviceLink = z.object({
+  provider: z.enum(['home_assistant', 'homekit', 'matter', 'demo']),
+  /** z. B. "light.wohnzimmer" bei Home Assistant */
+  ref: z.string().min(1),
+})
+export type DeviceLink = z.infer<typeof DeviceLink>
+
 export const Furniture = z.object({
   id: Id,
   name: z.string(),
@@ -54,19 +62,14 @@ export const Furniture = z.object({
   rotation: z.number(),
   size: z.object({ w: z.number().positive(), d: z.number().positive(), h: z.number().positive() }),
   note: z.string().default(''),
+  /** Steuerbares Gerät, z. B. ein Smart-TV */
+  device: DeviceLink.optional(),
 })
 export type Furniture = z.infer<typeof Furniture>
 
 export const FixtureKind = z.enum(['switch', 'socket', 'light_outlet', 'blind', 'network'])
 export type FixtureKind = z.infer<typeof FixtureKind>
 
-/** Verknüpfung eines Elements mit einem echten Gerät. Provider-neutral, damit weitere Adapter dazukommen. */
-export const DeviceLink = z.object({
-  provider: z.enum(['home_assistant', 'homekit', 'matter', 'demo']),
-  /** z. B. "light.wohnzimmer" bei Home Assistant */
-  ref: z.string().min(1),
-})
-export type DeviceLink = z.infer<typeof DeviceLink>
 
 export const Fixture = z.object({
   id: Id,

@@ -211,6 +211,7 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [floors, deviceVersion],
   )
+  const currentLights = devices.get(current.id)?.lights ?? new Map<string, number>()
   // Startpunkt nur beim Betreten berechnen, nicht bei jeder Änderung im Raum
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const start = useMemo(() => (walkRoom ? spawnPoint(walkRoom, current) : null), [walkRoomId, current.id])
@@ -304,7 +305,8 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
 
       <div className="labels3d">
         {labelRooms.map((r) => (
-          <button key={r.id} ref={labelLayer.bind(r.id)} type="button" className="label3d" onClick={() => goto(r)} title={`${r.name} betreten`}>
+          <button key={r.id} ref={labelLayer.bind(r.id)} type="button" className={currentLights.has(r.id) ? 'label3d lit' : 'label3d'} onClick={() => goto(r)} title={currentLights.has(r.id) ? `${r.name} betreten (Licht an)` : `${r.name} betreten`}>
+            {currentLights.has(r.id) && <i className="lamp-dot" aria-label="Licht an" />}
             {r.name} <span aria-hidden="true">›</span>
           </button>
         ))}
@@ -353,7 +355,8 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
       {!walking && current.rooms.length > 0 && (
         <nav className="room-strip" aria-label="Räume betreten">
           {current.rooms.map((r) => (
-            <button key={r.id} type="button" className="chip" onClick={() => goto(r)}>
+            <button key={r.id} type="button" className={currentLights.has(r.id) ? 'chip lit' : 'chip'} onClick={() => goto(r)}>
+              {currentLights.has(r.id) && <i className="lamp-dot" aria-label="Licht an" />}
               {r.name}
             </button>
           ))}

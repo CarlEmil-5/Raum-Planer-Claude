@@ -1,5 +1,5 @@
 import { describeState } from '../../core/devices'
-import type { Fixture } from '../../core/model'
+import type { Controllable } from '../../core/devices'
 import { control } from '../../app/devices'
 import { Icon } from '../../app/icons'
 import { useFixtureState } from './useFixtureState'
@@ -8,12 +8,23 @@ import { useFixtureState } from './useFixtureState'
  * Die kleine Steueranzeige eines Schalters: Licht an/aus und dimmen, Rollladen hoch/stopp/runter und Position.
  * Alle Befehle gehen über den Geräte-Anbieter, nie direkt an ein Gerät.
  */
-export function DeviceControl({ fixture, compact = false }: { fixture: Fixture; compact?: boolean }) {
+export function DeviceControl({ fixture, compact = false }: { fixture: Controllable; compact?: boolean }) {
   const s = useFixtureState(fixture)
   if (!s) return <p className="hint">Kein Gerät verbunden.</p>
 
+  if (s.kind === 'media') {
+    return (
+      <div className={`device-ctl media${s.on ? ' on' : ''}${compact ? ' compact' : ''}`}>
+        <button type="button" className="power" aria-pressed={s.on} onClick={() => control(fixture, { type: 'toggle' })} aria-label={s.on ? `${fixture.name} ausschalten` : `${fixture.name} einschalten`}>
+          <Icon name="power" size={compact ? 18 : 22} />
+          {!compact && <span>{s.on ? 'Läuft' : 'Aus'}</span>}
+        </button>
+      </div>
+    )
+  }
+
   if (s.kind === 'light') {
-    const dimmable = fixture.dimmable !== false
+    const dimmable = !('dimmable' in fixture) || fixture.dimmable !== false
     return (
       <div className={`device-ctl light${s.on ? ' on' : ''}${compact ? ' compact' : ''}`}>
         <button type="button" className="power" aria-pressed={s.on} onClick={() => control(fixture, { type: 'toggle' })} aria-label={s.on ? `${fixture.name} ausschalten` : `${fixture.name} einschalten`}>

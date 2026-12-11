@@ -1,4 +1,4 @@
-import type { DeviceLink, Fixture, Floor } from './model'
+import type { DeviceLink, Fixture, Floor, Furniture } from './model'
 
 /**
  * Gerätezustand und Steuerbefehle, unabhängig vom Anbieter.
@@ -7,7 +7,7 @@ import type { DeviceLink, Fixture, Floor } from './model'
  * und lässt sich auf genau die freigegebenen Geräte begrenzen.
  */
 
-export type DeviceKind = 'light' | 'cover'
+export type DeviceKind = 'light' | 'cover' | 'media'
 
 export interface LightState {
   kind: 'light'
@@ -24,7 +24,13 @@ export interface CoverState {
   target: number | null
 }
 
-export type DeviceState = LightState | CoverState
+/** Fernseher und andere Mediengeräte: vorerst nur an und aus */
+export interface MediaState {
+  kind: 'media'
+  on: boolean
+}
+
+export type DeviceState = LightState | CoverState | MediaState
 
 export type DeviceAction =
   | { type: 'toggle' }
@@ -49,19 +55,30 @@ export interface DeviceProvider {
   subscribe(listener: () => void): () => void
   /** Zählt bei jeder Änderung hoch, damit Ansichten günstig neu rechnen können */
   readonly version: number
+  /** Nur Demo: Anfangszustand setzen, solange das Gerät noch nie geschaltet wurde */
+  seed?(ref: string, state: DeviceState): void
 }
 
 /** Rollladen fährt in dieser Zeit ganz auf oder zu (s) */
 export const COVER_TRAVEL_S = 6
 
-export const deviceKindOf = (f: Pick<Fixture, 'kind'>): DeviceKind => (f.kind === 'blind' ? 'cover' : 'light')
+/** Gerät hinter einem Schalter (Licht, Rollladen) oder einem Möbel (Fernseher) */
+export type Controllable = Fixture | Furniture
 
-export const defaultState = (kind: DeviceKind): DeviceState => (kind === 'cover' ? { kind, position: 100, target: null } : { kind, on: false, brightness: 80 })
+export const deviceKindOf = (f: Controllable): DeviceKind => ('kind' in f ? (f.kind === 'blind' ? 'cover' : 'light') : 'media')
+
+export const defaultState = (kind: DeviceKind): DeviceState => (kind === 'cover' ? { kind, position: 100, target: null } : kind === 'media' ? { kind, on: false } : { kind, on: false, brightness: 80 })
 
 const clampPct = (v: number, min = 0) => Math.min(100, Math.max(min, Math.round(v)))
 
 /** Wendet einen Befehl auf einen Zustand an. Unpassende Befehle ändern nichts (gleiches Objekt). */
 export function reduceDevice(s: DeviceState, a: DeviceAction): DeviceState {
+  if (s.kind === 'media') {
+    if (a.type === 'toggle') return { ...s, on: !s.on }
+    if (a.type === 'turn_on') return s.on ? s : { ...s, on: true }
+    if (a.type === 'turn_off') return s.on ? { ...s, on: false } : s
+    return s
+  }
   if (s.kind === 'light') {
     switch (a.type) {
       case 'toggle':
@@ -138,7 +155,14 @@ export function shutterClosure(floor: Floor, stateOf: StateOf): Map<string, numb
 export function describeState(s: DeviceState | undefined): string {
   if (!s) return 'Nicht verbunden'
   if (s.kind === 'light') return s.on ? `An · ${s.brightness} %` : 'Aus'
+  if (s.kind === 'media') return s.on ? 'An' : 'Aus'
   const p = Math.round(s.position)
   const moving = s.target !== null ? (s.target > s.position ? 'Fährt hoch · ' : 'Fährt runter · ') : ''
   return moving + (p >= 100 ? 'Offen' : p <= 0 ? 'Geschlossen' : `${p} % offen`)
 }
+
+/** Möbel, die ein steuerbares Gerät sind (Smart-TV) */
+export const isTvShape = (shape: string) => shape === 'tv' || shape === 'tv-wall'
+
+/** Demo-Fernseher, Namensschema wie bei Home Assistant */
+export const demoTv = (id: string): DeviceLink => ({ provider: 'demo', ref: `media_player.${id.slice(0, 8)}` })

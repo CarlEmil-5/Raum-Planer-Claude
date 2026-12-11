@@ -21,6 +21,7 @@ import {
 } from '../../core/geometry'
 import { DEFAULTS, type Fixture, type Floor, type Furniture, type Opening, type Vec2, type Wall } from '../../core/model'
 import { deviceState, useDeviceVersion } from '../../app/devices'
+import { roomLighting, shutterClosure } from '../../core/devices'
 import { useAssetUrl } from '../../app/assets'
 import { useStore, type Selection } from '../../app/store'
 
@@ -83,7 +84,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   const switchKind = useStore((s) => s.switchKind)
   const setSwitchKind = useStore((s) => s.setSwitchKind)
   // Gerätezustände (Licht an, Rollladenstellung) zeichnen das Symbol live mit
-  useDeviceVersion()
+  const deviceVersion = useDeviceVersion()
   const underlayUrl = useAssetUrl(floor.underlay?.assetId)
   const [calibCm, setCalibCm] = useState('')
 
@@ -157,6 +158,17 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     }
     return floor
   }, [floor, drag])
+  // Licht an und Rollladenstellung, damit der Plan zeigt, was gerade los ist
+  const lit = useMemo(
+    () => roomLighting(floor, deviceState),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [floor, deviceVersion],
+  )
+  const shut = useMemo(
+    () => shutterClosure(floor, deviceState),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [floor, deviceVersion],
+  )
   // Passt-Prüfung läuft live mit, auch während ein Möbel gezogen wird
   const fitIssues = useMemo(() => checkFitCached(shown), [shown])
   const fitBy = useMemo(() => {
@@ -553,6 +565,19 @@ export function PlanEditor({ floor }: { floor: Floor }) {
             <path className="swing" d={`M ${sx(p2.x)} ${sy(p2.y)} A ${r} ${r} 0 0 1 ${sx(leaf.x)} ${sy(leaf.y)}`} />
           </>
         )}
+        {o.kind === 'window' && shut.has(o.id) && cls !== 'draft' && (() => {
+          // Rollladen außen vor dem Fenster: Balken, je dunkler desto weiter zu
+          const probe = off(c, t + 0.25)
+          const outside = shown.rooms.some((rm) => pointInPolygon(probe, rm.polygon)) ? -1 : 1
+          const a = off(p1, outside * (t + 3 / view.scale))
+          const b = off(p2, outside * (t + 3 / view.scale))
+          const v = shut.get(o.id)!
+          return (
+            <line className="shutter" x1={sx(a.x)} y1={sy(a.y)} x2={sx(b.x)} y2={sy(b.y)} style={{ opacity: 0.25 + 0.75 * v, strokeWidth: 2 + 3 * v }}>
+              <title>{v >= 0.995 ? 'Rollladen zu' : v <= 0.005 ? 'Rollladen offen' : `Rollladen ${Math.round((1 - v) * 100)} % offen`}</title>
+            </line>
+          )
+        })()}
         {o.kind === 'window' && (
           <>
             <line className="pane" x1={sx(off(p1, -t / 2).x)} y1={sy(off(p1, -t / 2).y)} x2={sx(off(p2, -t / 2).x)} y2={sy(off(p2, -t / 2).y)} />
@@ -593,11 +618,12 @@ export function PlanEditor({ floor }: { floor: Floor }) {
 
   const renderFurniture = (f: Furniture) => {
     const fit = fitBy.get(f.id)
+    const tv = f.device ? deviceState(f) : undefined
     const parts = furnitureParts(f.shape, f.size).sort((a, b) => a.y + a.h - (b.y + b.h))
     return (
       <g
         key={f.id}
-        className={`furn${isSel('furniture', f.id) ? ' sel' : ''}${fit ? ` fit-${fit}` : ''}`}
+        className={`furn${isSel('furniture', f.id) ? ' sel' : ''}${fit ? ` fit-${fit}` : ''}${tv?.kind === 'media' && tv.on ? ' tv-on' : ''}`}
         transform={`translate(${sx(f.position.x)} ${sy(f.position.y)}) rotate(${f.rotation}) scale(${view.scale})`}
       >
         {parts.map((p, i) =>
@@ -646,7 +672,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
 
         <g className="rooms">
           {shown.rooms.map((r) => (
-            <polygon key={r.id} className={isSel('room', r.id) ? 'room sel' : 'room'} points={r.polygon.map(pt).join(' ')} />
+            <polygon key={r.id} className={`room${isSel('room', r.id) ? ' sel' : ''}${lit.has(r.id) ? ' lit' : ''}`} style={lit.has(r.id) ? ({ '--lit': `${Math.round(10 + 22 * lit.get(r.id)!)}%` } as React.CSSProperties) : undefined} points={r.polygon.map(pt).join(' ')} />
           ))}
         </g>
 
