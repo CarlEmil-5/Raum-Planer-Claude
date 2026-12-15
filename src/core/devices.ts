@@ -7,7 +7,8 @@ import type { DeviceLink, Fixture, Floor, Furniture } from './model'
  * und lässt sich auf genau die freigegebenen Geräte begrenzen.
  */
 
-export type DeviceKind = 'light' | 'cover' | 'media'
+/** outlet = schaltbare Steckdose */
+export type DeviceKind = 'light' | 'cover' | 'media' | 'outlet'
 
 export interface LightState {
   kind: 'light'
@@ -30,7 +31,13 @@ export interface MediaState {
   on: boolean
 }
 
-export type DeviceState = LightState | CoverState | MediaState
+/** Schaltbare Steckdose: an und aus */
+export interface OutletState {
+  kind: 'outlet'
+  on: boolean
+}
+
+export type DeviceState = LightState | CoverState | MediaState | OutletState
 
 export type DeviceAction =
   | { type: 'toggle' }
@@ -62,18 +69,24 @@ export interface DeviceProvider {
 /** Rollladen fährt in dieser Zeit ganz auf oder zu (s) */
 export const COVER_TRAVEL_S = 6
 
-/** Gerät hinter einem Schalter (Licht, Rollladen) oder einem Möbel (Fernseher) */
+/** Gerät hinter einem Schalter (Licht, Rollladen, Steckdose) oder einem Möbel (Fernseher) */
 export type Controllable = Fixture | Furniture
 
-export const deviceKindOf = (f: Controllable): DeviceKind => ('kind' in f ? (f.kind === 'blind' ? 'cover' : 'light') : 'media')
+export const isFixture = (f: Controllable): f is Fixture => 'kind' in f
 
-export const defaultState = (kind: DeviceKind): DeviceState => (kind === 'cover' ? { kind, position: 100, target: null } : kind === 'media' ? { kind, on: false } : { kind, on: false, brightness: 80 })
+export const deviceKindOf = (f: Controllable): DeviceKind => (isFixture(f) ? (f.kind === 'blind' ? 'cover' : f.kind === 'socket' ? 'outlet' : 'light') : 'media')
+
+export function defaultState(kind: DeviceKind): DeviceState {
+  if (kind === 'cover') return { kind, position: 100, target: null }
+  if (kind === 'media' || kind === 'outlet') return { kind, on: false }
+  return { kind, on: false, brightness: 80 }
+}
 
 const clampPct = (v: number, min = 0) => Math.min(100, Math.max(min, Math.round(v)))
 
 /** Wendet einen Befehl auf einen Zustand an. Unpassende Befehle ändern nichts (gleiches Objekt). */
 export function reduceDevice(s: DeviceState, a: DeviceAction): DeviceState {
-  if (s.kind === 'media') {
+  if (s.kind === 'media' || s.kind === 'outlet') {
     if (a.type === 'toggle') return { ...s, on: !s.on }
     if (a.type === 'turn_on') return s.on ? s : { ...s, on: true }
     if (a.type === 'turn_off') return s.on ? { ...s, on: false } : s
@@ -155,7 +168,7 @@ export function shutterClosure(floor: Floor, stateOf: StateOf): Map<string, numb
 export function describeState(s: DeviceState | undefined): string {
   if (!s) return 'Nicht verbunden'
   if (s.kind === 'light') return s.on ? `An · ${s.brightness} %` : 'Aus'
-  if (s.kind === 'media') return s.on ? 'An' : 'Aus'
+  if (s.kind === 'media' || s.kind === 'outlet') return s.on ? 'An' : 'Aus'
   const p = Math.round(s.position)
   const moving = s.target !== null ? (s.target > s.position ? 'Fährt hoch · ' : 'Fährt runter · ') : ''
   return moving + (p >= 100 ? 'Offen' : p <= 0 ? 'Geschlossen' : `${p} % offen`)
@@ -166,3 +179,22 @@ export const isTvShape = (shape: string) => shape === 'tv' || shape === 'tv-wall
 
 /** Demo-Fernseher, Namensschema wie bei Home Assistant */
 export const demoTv = (id: string): DeviceLink => ({ provider: 'demo', ref: `media_player.${id.slice(0, 8)}` })
+
+/** Ist das Gerät gerade „aktiv“ (Licht, Steckdose oder Fernseher an, Rollladen nicht ganz offen)? */
+export function isActive(s: DeviceState | undefined): boolean {
+  if (!s) return false
+  if (s.kind === 'cover') return (s.target ?? s.position) < 99.5
+  return s.on
+}
+
+/** Befehl für „einschalten“ (on) bzw. „ausschalten“ (off). Beim Rollladen heißt on hochfahren, off runterfahren. */
+export const switchAction = (kind: DeviceKind, to: 'on' | 'off'): DeviceAction => (kind === 'cover' ? { type: to === 'on' ? 'open' : 'close' } : { type: to === 'on' ? 'turn_on' : 'turn_off' })
+
+/** Was ein Timer sinnvollerweise tut: Eingeschaltetes aus, Ausgeschaltetes an, offenen Rollladen runter, geschlossenen hoch */
+export function timerTarget(s: DeviceState): 'on' | 'off' {
+  if (s.kind === 'cover') return (s.target ?? s.position) > 50 ? 'off' : 'on'
+  return s.on ? 'off' : 'on'
+}
+
+/** Beschriftung einer Aktion je Geräteart, z. B. „Einschalten“ oder „Runterfahren“ */
+export const actionLabel = (kind: DeviceKind, to: 'on' | 'off'): string => (kind === 'cover' ? (to === 'on' ? 'Hochfahren' : 'Runterfahren') : to === 'on' ? 'Einschalten' : 'Ausschalten')

@@ -6,17 +6,17 @@ import { useStore } from '../../app/store'
 import { DeviceControl } from './DeviceControl'
 import { useFixtureState } from './useFixtureState'
 import type { Furniture } from '../../core/model'
-import { isTvShape, type Controllable } from '../../core/devices'
+import { isActive, isTvShape, type Controllable } from '../../core/devices'
 
 function Row({ floor, f }: { floor: Floor; f: Controllable }) {
   const select = useStore((s) => s.select)
   const s = useFixtureState(f)
-  const lit = (s?.kind === 'light' || s?.kind === 'media') && s.on
+  const lit = s?.kind !== 'cover' && isActive(s)
   const isFixture = 'kind' in f
   return (
     <li className={lit ? 'lit' : ''}>
       <button type="button" className="sw-name" onClick={() => select({ kind: isFixture ? 'fixture' : 'furniture', id: f.id })}>
-        <Icon name={!isFixture ? 'tv' : f.kind === 'blind' ? 'blind' : 'bulb'} size={18} />
+        <Icon name={!isFixture ? 'tv' : f.kind === 'blind' ? 'blind' : f.kind === 'socket' ? 'socket' : 'bulb'} size={18} />
         <span>
           <strong>{f.name}</strong>
           <small>{[isFixture ? roomName(floor, f.roomId) : 'Gerät', describeState(s)].filter(Boolean).join(' · ')}</small>
@@ -29,11 +29,11 @@ function Row({ floor, f }: { floor: Floor; f: Controllable }) {
 
 /** Alle Schalter der Etage auf einen Blick, mit schnellem Schalten */
 export function SwitchList({ floor }: { floor: Floor }) {
-  const items: Controllable[] = [...floor.fixtures.filter(isSwitch), ...floor.furniture.filter((x: Furniture) => isTvShape(x.shape) && x.device)]
+  const items: Controllable[] = [...floor.fixtures.filter((f) => isSwitch(f) && f.device), ...floor.furniture.filter((x: Furniture) => isTvShape(x.shape) && x.device)]
   const setTool = useStore((s) => s.setTool)
   return (
     <div className="switches">
-      <h3>Licht, Rollläden und Geräte</h3>
+      <h3>Licht, Rollläden, Steckdosen und Geräte</h3>
       {items.length ? (
         <ul>
           {items.map((f) => (

@@ -15,5 +15,7 @@ export function migrateHome(raw: unknown): Home {
   if (version <= 2) data = { ...data, schemaVersion: 3 }
   // 3 → 4: Möbel können ein Gerät haben (Fernseher), sonst unverändert
   if (version <= 3) data = { ...data, schemaVersion: 4 }
+  // 4 → 5: Hauspanel als Schalterart, Zeitpläne an Schaltern und Geräten, Vorlagen-Kennung am Haus, sonst unverändert
+  if (version <= 4) data = { ...data, schemaVersion: 5 }
   return Home.parse(data)
 }

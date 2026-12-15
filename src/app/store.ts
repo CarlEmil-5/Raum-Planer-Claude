@@ -5,7 +5,7 @@ import { addFloor, addFurniture, deleteElement, setUnderlay, type Command, type 
 import { bounds, centroid, polygonArea } from '../core/geometry'
 import { exec, redo, startHistory, undo, type History } from '../core/history'
 import { createHome, newId, type Floor, type Home, type Vec2 } from '../core/model'
-import { createSampleHome } from '../core/sample'
+import { createSampleHome, isOutdatedSample, refreshSample } from '../core/sample'
 import { prepareImage } from './image'
 import { seedDemoDevices } from './devices'
 import { demoTv, isTvShape } from '../core/devices'
@@ -69,6 +69,13 @@ interface State {
   /** Dialog „Raum aus Foto vermessen“ */
   photoOpen: boolean
   setPhotoOpen: (open: boolean) => void
+  /** Optionen eines Geräts (Name, Timer, Zeitplan), geöffnet per Doppeltippen oder langem Drücken */
+  deviceSheet: { floorId: string; id: string } | null
+  openDeviceSheet: (floorId: string, id: string) => void
+  closeDeviceSheet: () => void
+  /** Hauszentrale: alle Geräte des Hauses auf einen Blick */
+  hubOpen: boolean
+  setHubOpen: (open: boolean) => void
   /** Anderen Speicher verwenden (je Konto eigener Speicher). Speichert offene Änderungen vorher. */
   switchWorkspace: (repo: HomeRepository) => Promise<void>
 }
@@ -76,6 +83,7 @@ interface State {
 const LAST_HOME_KEY = 'raumplaner.lastHome'
 const VIEW_KEY = 'raumplaner.view'
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+let sheetFromHub = false
 
 const readPref = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
   try {
@@ -129,8 +137,8 @@ export const useStore = create<State>((set, get) => {
   }
   const show = (home: Home) => {
     // Beispielwohnung: Demo-Licht und Rollläden in einem lebendigen Anfangszustand
-    if (home.name === 'Beispielwohnung') seedDemoDevices(home)
-    set({ history: startHistory(home), floorId: home.floors[0].id, selection: null, tool: 'select', walkRoomId: null })
+    if (home.template?.id === 'sample' || home.name === 'Beispielwohnung') seedDemoDevices(home)
+    set({ history: startHistory(home), floorId: home.floors[0].id, selection: null, tool: 'select', walkRoomId: null, deviceSheet: null, hubOpen: false })
     writePref(LAST_HOME_KEY, home.id)
   }
   const saveAndShow = async (home: Home) => {
@@ -155,6 +163,18 @@ export const useStore = create<State>((set, get) => {
     walkRoomId: null,
     photoOpen: false,
     switchKind: 'switch',
+    deviceSheet: null,
+    // Aus der Hauszentrale geöffnet: nach dem Schließen geht es dorthin zurück
+    openDeviceSheet: (floorId, id) => {
+      sheetFromHub = get().hubOpen
+      set({ deviceSheet: { floorId, id }, hubOpen: false })
+    },
+    closeDeviceSheet: () => set({ deviceSheet: null, hubOpen: sheetFromHub }),
+    hubOpen: false,
+    setHubOpen: (hubOpen) => {
+      sheetFromHub = false
+      set({ hubOpen, deviceSheet: hubOpen ? null : get().deviceSheet })
+    },
     setSwitchKind: (switchKind) => set({ switchKind }),
     setPhotoOpen: (photoOpen) => set({ photoOpen, view: photoOpen ? '2d' : get().view }),
 
@@ -165,7 +185,7 @@ export const useStore = create<State>((set, get) => {
         const h = get().history?.present
         if (h) await get().repo.save(h).catch((e) => console.error('Speichern fehlgeschlagen', e))
       }
-      set({ repo, storage: 'local', homes: [], history: null, floorId: null, selection: null, walkRoomId: null, tool: 'select', saveState: 'saved' })
+      set({ repo, storage: 'local', homes: [], history: null, floorId: null, selection: null, walkRoomId: null, tool: 'select', saveState: 'saved', deviceSheet: null, hubOpen: false })
     },
 
     async init() {
@@ -189,8 +209,15 @@ export const useStore = create<State>((set, get) => {
       if (target) await get().openHome(target.id)
     },
     async openHome(id) {
-      const home = await get().repo.get(id)
-      if (home) show(home)
+      let home = await get().repo.get(id)
+      if (!home) return
+      // Ältere Beispielwohnung: auf die aktuelle Vorlage bringen, damit alle neuen Funktionen darin zu sehen sind
+      if (isOutdatedSample(home)) {
+        home = refreshSample(home)
+        await get().repo.save(home)
+        set({ homes: await get().repo.list() })
+      }
+      show(home)
     },
     newHome: (name) => saveAndShow(createHome(name)),
     newSampleHome: () => saveAndShow(createSampleHome()),

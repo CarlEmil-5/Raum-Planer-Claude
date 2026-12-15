@@ -433,3 +433,61 @@ button.label3d.lit { background: color-mix(in srgb, #ffe2a8 55%, #fff); }
   .grid3 .unit { font-size: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Steckdose und Hauspanel im Plan */
+.plan .fixture .glyph-dot { fill: var(--ink); pointer-events: none; }
+.plan .fixture.socket.on .body { fill: #5fd07a; stroke: #2b8a45; filter: drop-shadow(0 0 4px #5fd07a); }
+.plan .fixture.panel .body { fill: #2a2d33; stroke: #15171b; }
+.plan .fixture.panel .screen { fill: #6fa8ff; pointer-events: none; filter: drop-shadow(0 0 3px #6fa8ff); }
+.device-ctl.outlet.on .power { background: #34a853; border-color: transparent; color: #fff; }
+.device-card .options-btn { margin-top: 10px; width: 100%; gap: 6px; }
+
+/* Fester Button zur Hauszentrale, im Plan und in 3D */
+.hub-fab { position: absolute; left: 12px; bottom: 12px; z-index: 5; min-height: 46px; padding: 0 16px 0 12px; gap: 8px; border-radius: 999px; font-weight: 650; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--shadow); }
+.hub-fab .icon { color: var(--accent); }
+.stage .tip { max-width: min(560px, calc(100% - 380px)); }
+
+/* Optionen und Hauszentrale als Blatt über der Ansicht */
+.ds-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: rgb(20 18 15 / .38); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: ds-fade .18s ease-out; }
+.ds { width: min(460px, 100%); max-height: min(86vh, 860px); overflow-y: auto; padding: 16px 18px 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 20px 60px rgb(0 0 0 / .28); animation: ds-up .22s cubic-bezier(.2, .8, .2, 1); }
+.ds.hub { width: min(920px, 100%); }
+.ds h3 { display: flex; align-items: center; gap: 6px; margin: 18px 0 8px; font-size: 15px; }
+.ds-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.ds-head .badge { width: 44px; height: 44px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--soft); color: var(--mute); }
+.ds-head .badge.lit { background: var(--accent-soft); color: var(--accent); }
+.ds-name, .ds-title { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ds-name input { font-size: 18px; font-weight: 650; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--ink); width: 100%; }
+.ds-name input:hover, .ds-name input:focus { border-color: var(--line); background: var(--panel); }
+.ds-name small, .ds-title small { color: var(--mute); font-size: 13px; padding-left: 10px; }
+.ds-title h2 { margin: 0; font-size: 20px; padding-left: 10px; }
+.timer-chips { flex-wrap: wrap; }
+.timer-run { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); font-variant-numeric: tabular-nums; }
+.schedule { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.schedule li { padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); display: grid; gap: 8px; }
+.schedule li.off { opacity: .55; }
+.schedule .row { flex-wrap: nowrap; }
+.schedule input[type=time] { min-height: 38px; font-size: 16px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+.schedule select { flex: 1; min-height: 38px; min-width: 0; }
+.schedule .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.schedule .days button { min-height: 32px; padding: 0; font-size: 12px; border-radius: 8px; }
+.schedule .days button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 650; }
+.hub-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.hub-actions button { min-height: 46px; gap: 8px; justify-content: flex-start; font-weight: 600; white-space: nowrap; }
+.hub-actions .danger-soft { color: var(--danger); }
+.hub-floor h3 { margin: 10px 0 8px; }
+.hub-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.hub-room { margin: 0; }
+.hub-room h4 { margin: 0 0 6px; font-size: 14px; }
+@keyframes ds-fade { from { opacity: 0; } }
+@keyframes ds-up { from { transform: translateY(18px) scale(.98); opacity: 0; } }
+
+@media (max-width: 760px), (pointer: coarse) {
+  .hub-fab { left: auto; right: 8px; bottom: 168px; }
+  .stage .tip { max-width: min(560px, calc(100% - 140px)); }
+}
+@media (max-width: 760px) {
+  .ds-backdrop { place-items: end center; padding: 0; }
+  .ds { width: 100%; max-height: 90vh; border-radius: 20px 20px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .hub-fab span { display: none; }
+  .hub-fab { width: 48px; padding: 0; justify-content: center; }
+}

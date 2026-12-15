@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
  */
 
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() })
 export type Vec2 = z.infer<typeof Vec2>
@@ -53,6 +53,18 @@ export const DeviceLink = z.object({
 })
 export type DeviceLink = z.infer<typeof DeviceLink>
 
+/** Ein fester Schaltzeitpunkt: Uhrzeit, Aktion und Wochentage (0 = Sonntag bis 6 = Samstag) */
+export const ScheduleEntry = z.object({
+  id: Id,
+  /** Uhrzeit „HH:MM“ in Ortszeit */
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  /** on = einschalten bzw. hochfahren, off = ausschalten bzw. runterfahren */
+  action: z.enum(['on', 'off']),
+  days: z.array(z.number().int().min(0).max(6)),
+  enabled: z.boolean().default(true),
+})
+export type ScheduleEntry = z.infer<typeof ScheduleEntry>
+
 export const Furniture = z.object({
   id: Id,
   name: z.string(),
@@ -64,11 +76,15 @@ export const Furniture = z.object({
   note: z.string().default(''),
   /** Steuerbares Gerät, z. B. ein Smart-TV */
   device: DeviceLink.optional(),
+  /** Feste Schaltzeiten (Zeitplan) */
+  schedule: z.array(ScheduleEntry).optional(),
 })
 export type Furniture = z.infer<typeof Furniture>
 
-export const FixtureKind = z.enum(['switch', 'socket', 'light_outlet', 'blind', 'network'])
+/** panel = Hauspanel (Tablet an der Wand), öffnet die Hauszentrale */
+export const FixtureKind = z.enum(['switch', 'socket', 'light_outlet', 'blind', 'network', 'panel'])
 export type FixtureKind = z.infer<typeof FixtureKind>
+
 
 
 export const Fixture = z.object({
@@ -91,6 +107,8 @@ export const Fixture = z.object({
   /** Licht lässt sich dimmen */
   dimmable: z.boolean().optional(),
   device: DeviceLink.optional(),
+  /** Feste Schaltzeiten (Zeitplan) */
+  schedule: z.array(ScheduleEntry).optional(),
 })
 export type Fixture = z.infer<typeof Fixture>
 
@@ -134,6 +152,8 @@ export const Home = z.object({
   updatedAt: z.string(),
   /** Wird bei jeder Änderung erhöht, Grundlage für den späteren Sync */
   revision: z.number().int().nonnegative(),
+  /** Aus einer Vorlage erzeugt (Beispielwohnung): erlaubt das automatische Aktualisieren auf neue Vorlagen */
+  template: z.object({ id: z.literal('sample'), version: z.number().int().nonnegative() }).optional(),
 })
 export type Home = z.infer<typeof Home>
 

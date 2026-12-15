@@ -31,6 +31,10 @@ const paths: Record<string, string> = {
   stop: 'M7 7h10v10H7z',
   tv: 'M3 5h18v12H3zM8 21h8M12 17v4',
   power: 'M12 3v8M7.5 6.5a7 7 0 109 0',
+  socket: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9 10.5v3M15 10.5v3',
+  panel: 'M3 6h18v12H3zM6 9h5v3H6zM13 9h5v3h-5zM6 14h12',
+  hub: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2',
 }
 
 export function Icon({ name, size = 20 }: { name: keyof typeof paths | string; size?: number }) {

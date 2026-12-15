@@ -1,6 +1,6 @@
 import { updateFixture } from '../../core/commands'
 import { describeState } from '../../core/devices'
-import { demoDevice, SWITCH_LABEL, windowsOfRoom, type SwitchKind } from '../../core/fixtures'
+import { demoDevice, fixturePose, isSwitch, MOUNT_HEIGHT, nearestWindow, SWITCH_KINDS, SWITCH_LABEL, windowsOfRoom, type SwitchKind } from '../../core/fixtures'
 import type { Fixture, Floor } from '../../core/model'
 import { providerLabel } from '../../app/devices'
 import { CmInput } from '../../app/CmInput'
@@ -9,12 +9,20 @@ import { useStore } from '../../app/store'
 import { DeviceControl } from './DeviceControl'
 import { useFixtureState } from './useFixtureState'
 
+const KIND_ICON: Record<SwitchKind, string> = { switch: 'bulb', blind: 'blind', socket: 'socket', panel: 'panel' }
+
 /** Schalter ausgewählt: oben die kleine Steueranzeige, darunter Verwalten (Name, Art, Raum, Fenster, Höhe, Gerät). */
 export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fixture: Fixture; onDelete: () => void }) {
   const dispatch = useStore((s) => s.dispatch)
   const s = useFixtureState(f)
+  const openSheet = useStore((s) => s.openDeviceSheet)
+  const setHubOpen = useStore((s) => s.setHubOpen)
   const set = (patch: Parameters<typeof updateFixture>[2]) => dispatch(updateFixture(floor.id, f.id, patch))
-  const kind: SwitchKind = f.kind === 'blind' ? 'blind' : 'switch'
+  const kind: SwitchKind = isSwitch(f) ? f.kind : 'switch'
+  const nearest = (roomId: string | undefined) => {
+    const w = roomId ? nearestWindow(floor, roomId, fixturePose(floor, f).point) : undefined
+    return w ? [w.id] : []
+  }
   const room = floor.rooms.find((r) => r.id === f.roomId)
   const lit = s?.kind === 'light' && s.on
 
@@ -29,7 +37,7 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
     if (k === kind) return
     const old = SWITCH_LABEL[kind]
     const name = f.name.startsWith(old) ? SWITCH_LABEL[k] + f.name.slice(old.length) : f.name
-    set({ kind: k, name, device: demoDevice(k, f.id), targets: k === 'blind' && room ? windowsOfRoom(floor, room.id).map((o) => o.id) : undefined, dimmable: k === 'switch' ? true : undefined })
+    set({ kind: k, name, device: demoDevice(k, f.id), targets: k === 'blind' ? nearest(room?.id) : undefined, dimmable: k === 'switch' ? true : undefined, mountHeight: MOUNT_HEIGHT[k] })
   }
 
   return (
@@ -37,14 +45,25 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
       <div className={`device-card ${kind}${lit ? ' lit' : ''}`}>
         <header>
           <span className="badge">
-            <Icon name={kind === 'blind' ? 'blind' : 'bulb'} size={22} />
+            <Icon name={KIND_ICON[kind]} size={22} />
           </span>
           <span>
             <h2>{f.name}</h2>
-            <small>{[room?.name ?? 'Kein Raum', describeState(s)].join(' · ')}</small>
+            <small>{[room?.name ?? 'Kein Raum', kind === 'panel' ? 'Wandtablet' : describeState(s)].join(' · ')}</small>
           </span>
         </header>
-        <DeviceControl fixture={f} />
+        {kind === 'panel' ? (
+          <button type="button" className="primary" onClick={() => setHubOpen(true)}>
+            <Icon name="hub" size={18} /> Hauszentrale öffnen
+          </button>
+        ) : (
+          <>
+            <DeviceControl fixture={f} />
+            <button type="button" className="small options-btn" onClick={() => openSheet(floor.id, f.id)}>
+              <Icon name="clock" size={16} /> Timer und Zeitplan
+            </button>
+          </>
+        )}
       </div>
 
       <h3>Verwalten</h3>
@@ -53,19 +72,19 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
         <input key={f.id + f.name} defaultValue={f.name} onBlur={(e) => e.target.value.trim() && e.target.value !== f.name && set({ name: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
       </label>
       <div className="seg" role="group" aria-label="Art">
-        {(['switch', 'blind'] as const).map((k) => (
+        {SWITCH_KINDS.map((k) => (
           <button key={k} type="button" className={kind === k ? 'on' : ''} onClick={() => changeKind(k)}>
             {SWITCH_LABEL[k]}
           </button>
         ))}
       </div>
       <label className="field">
-        <span>{kind === 'blind' ? 'Raum' : 'Schaltet das Licht in'}</span>
+        <span>{kind === 'switch' ? 'Schaltet das Licht in' : 'Raum'}</span>
         <select
           value={f.roomId ?? ''}
           onChange={(e) => {
             const roomId = e.target.value || undefined
-            set({ roomId, ...(kind === 'blind' ? { targets: roomId ? windowsOfRoom(floor, roomId).map((o) => o.id) : [] } : {}) })
+            set({ roomId, ...(kind === 'blind' ? { targets: nearest(roomId) } : {}) })
           }}
         >
           <option value="">Kein Raum</option>
@@ -110,9 +129,9 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
           {f.device && <code>{f.device.ref}</code>}
         </dd>
       </dl>
-      <p className="hint">Im Plan lässt sich der Schalter entlang der Wand ziehen. Echte Geräte (z. B. Home Assistant) kommen über einen eigenen Adapter dazu, mit Zugriff nur auf die freigegebenen Geräte.</p>
+      <p className="hint">Im Plan lässt sich {kind === 'panel' ? 'das Panel' : kind === 'socket' ? 'die Steckdose' : 'der Schalter'} entlang der Wand ziehen. Tippen schaltet, Doppeltippen oder langes Drücken öffnet die Optionen. Echte Geräte (z. B. Home Assistant) kommen über einen eigenen Adapter dazu, mit Zugriff nur auf die freigegebenen Geräte.</p>
       <button type="button" className="danger" onClick={onDelete}>
-        <Icon name="trash" size={18} /> Schalter entfernen
+        <Icon name="trash" size={18} /> {SWITCH_LABEL[kind]} entfernen
       </button>
     </section>
   )

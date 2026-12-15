@@ -4,7 +4,7 @@ const STORE_KEY = 'raumplaner.demoDevices'
 const TICK_MS = 100
 
 /**
- * Demo-Anbieter: simuliert Lichter und Rollläden im Browser, ganz ohne echtes Gerät und ohne Konto.
+ * Demo-Anbieter: simuliert Lichter, Rollläden, Steckdosen und Fernseher im Browser, ganz ohne echtes Gerät und ohne Konto.
  * Zustände bleiben im localStorage, Rollläden fahren in Echtzeit.
  */
 export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): DeviceProvider {
@@ -111,5 +111,6 @@ function valid(s: unknown): s is DeviceState {
   const o = s as Record<string, unknown>
   if (o.kind === 'light') return typeof o.on === 'boolean' && typeof o.brightness === 'number'
   if (o.kind === 'cover') return typeof o.position === 'number' && (o.target === null || typeof o.target === 'number')
+  if (o.kind === 'media' || o.kind === 'outlet') return typeof o.on === 'boolean'
   return false
 }

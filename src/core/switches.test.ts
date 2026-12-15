@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { addFixture, deleteElement, moveVertex, updateFixture } from './commands'
-import { defaultState, describeState, isTvShape, reduceDevice, roomLighting, shutterClosure, stepCover, type CoverState, type DeviceState } from './devices'
+import { actionLabel, defaultState, describeState, isActive, isTvShape, reduceDevice, roomLighting, shutterClosure, stepCover, switchAction, timerTarget, type CoverState, type DeviceState } from './devices'
+import { describeDays, dueEntries, formatCountdown, newScheduleEntry } from './schedule'
+import { devicesOfKind, hubFloors } from './hub'
 import { fixturePose, switchOnWall, windowsOfRoom } from './fixtures'
 import { exec, startHistory } from './history'
 import { migrateHome } from './migrate'
 import { createHome, Home, SCHEMA_VERSION, type Fixture } from './model'
-import { createSampleHome } from './sample'
+import { createSampleHome, isOutdatedSample, refreshSample, SAMPLE_VERSION } from './sample'
 
 describe('Schalter im Plan', () => {
   const home = createSampleHome(new Date('2026-12-10T20:00:00Z'))
@@ -16,15 +18,34 @@ describe('Schalter im Plan', () => {
     const lights = floor.fixtures.filter((f) => f.kind === 'switch')
     const blinds = floor.fixtures.filter((f) => f.kind === 'blind')
     expect(lights).toHaveLength(6)
-    expect(blinds).toHaveLength(3)
+    // Jedes Fenster hat seinen eigenen Rollladenschalter
+    const windows = floor.openings.filter((o) => o.kind === 'window')
+    expect(blinds).toHaveLength(windows.length)
+    expect(new Set(blinds.flatMap((b) => b.targets ?? []))).toEqual(new Set(windows.map((w) => w.id)))
+    expect(blinds.every((b) => b.targets?.length === 1)).toBe(true)
     // Jeder Lichtschalter gehört zu einem anderen Raum
     expect(new Set(lights.map((f) => f.roomId)).size).toBe(6)
     const living = floor.rooms.find((r) => r.name === 'Wohnen & Essen')!
-    const livingBlind = blinds.find((f) => f.roomId === living.id)!
-    expect(livingBlind.name).toBe('Rollladen Wohnen & Essen')
-    // Wohnzimmer: zwei Fenster oben, eins links
-    expect(livingBlind.targets).toHaveLength(3)
+    // Wohnzimmer: zwei Fenster oben, eins links, je ein Schalter
     expect(windowsOfRoom(floor, living.id)).toHaveLength(3)
+    expect(blinds.filter((f) => f.roomId === living.id).map((f) => f.name)).toEqual(['Rollladen Wohnen & Essen', 'Rollladen Wohnen & Essen 2', 'Rollladen Wohnen & Essen 3'])
+  })
+
+  it('Rollladenschalter steuert das Fenster, neben dem er hängt', () => {
+    const top = floor.walls.find((w) => w.a.x === 0 && w.a.y === 0 && w.b.x === 6)!
+    const near = (along: number) => floor.openings.find((o) => o.id === switchOnWall(floor, 'blind', top, along, { x: along, y: 0.3 }).targets![0])!
+    expect(near(0.5).offset).toBeCloseTo(1.6)
+    expect(near(5.5).offset).toBeCloseTo(4.4)
+  })
+
+  it('Beispielwohnung hat Steckdosen und ein Hauspanel im Flur', () => {
+    const sockets = floor.fixtures.filter((f) => f.kind === 'socket')
+    expect(sockets).toHaveLength(5)
+    expect(sockets.every((s) => s.mountHeight === 0.3 && s.device?.ref.startsWith('switch.'))).toBe(true)
+    const panels = floor.fixtures.filter((f) => f.kind === 'panel')
+    expect(panels).toHaveLength(1)
+    expect(panels[0].device).toBeUndefined()
+    expect(floor.rooms.find((r) => r.id === panels[0].roomId)?.name).toBe('Flur')
   })
 
   it('setzt den Schalter auf die Raumseite der Wand und folgt der Wand', () => {
@@ -118,7 +139,7 @@ describe('Gerätezustand', () => {
     expect([...light.values()]).toEqual([0.6])
     expect(light.get(floor.rooms.find((r) => r.name === 'Küche')!.id)).toBe(0.6)
     const shut = shutterClosure(floor, stateOf)
-    expect(shut.size).toBe(5) // 3 Wohnzimmer, 1 Schlafzimmer, 1 Arbeitszimmer
+    expect(shut.size).toBe(7) // alle Fenster der Wohnung
     expect([...shut.values()].every((v) => v === 0.75)).toBe(true)
   })
 })
@@ -143,5 +164,80 @@ describe('Fernseher', () => {
 
   it('migriert Häuser aus Schema 3', () => {
     expect(migrateHome({ ...createHome('Alt'), schemaVersion: 3 }).schemaVersion).toBe(SCHEMA_VERSION)
+  })
+})
+
+describe('Steckdosen und Zeitpläne', () => {
+  it('Steckdose schaltet an und aus', () => {
+    let s = defaultState('outlet')
+    expect(describeState(s)).toBe('Aus')
+    s = reduceDevice(s, { type: 'toggle' })
+    expect(s).toEqual({ kind: 'outlet', on: true })
+    expect(isActive(s)).toBe(true)
+    expect(reduceDevice(s, { type: 'set_brightness', value: 20 })).toBe(s)
+  })
+
+  it('Timer schaltet in die Gegenrichtung, Zeitplan-Aktionen passen zur Geräteart', () => {
+    expect(timerTarget({ kind: 'light', on: true, brightness: 50 })).toBe('off')
+    expect(timerTarget({ kind: 'outlet', on: false })).toBe('on')
+    expect(timerTarget({ kind: 'cover', position: 100, target: null })).toBe('off')
+    expect(timerTarget({ kind: 'cover', position: 100, target: 0 })).toBe('on')
+    expect(switchAction('cover', 'on')).toEqual({ type: 'open' })
+    expect(switchAction('light', 'off')).toEqual({ type: 'turn_off' })
+    expect(actionLabel('cover', 'off')).toBe('Runterfahren')
+  })
+
+  it('findet fällige Schaltzeiten nur an den gewählten Tagen', () => {
+    const e = { ...newScheduleEntry('on', '07:00'), days: [1, 2, 3, 4, 5] }
+    // Montag, 14.12.2026, 06:59:30 bis 07:00:10 Ortszeit
+    const mon = (h: number, m: number, s = 0) => new Date(2026, 11, 14, h, m, s)
+    expect(dueEntries([e], mon(6, 59, 30), mon(7, 0, 10))).toEqual([e])
+    expect(dueEntries([e], mon(7, 0, 10), mon(7, 0, 50))).toEqual([])
+    // Samstag nicht
+    expect(dueEntries([e], new Date(2026, 11, 19, 6, 59), new Date(2026, 11, 19, 7, 1))).toEqual([])
+    // Ausgeschaltete Einträge nicht
+    expect(dueEntries([{ ...e, enabled: false }], mon(6, 59), mon(7, 1))).toEqual([])
+    // Lange Pause: höchstens die letzte Stunde wird nachgeholt
+    expect(dueEntries([e], mon(1, 0), mon(9, 0))).toEqual([])
+    expect(describeDays([1, 2, 3, 4, 5])).toBe('Mo bis Fr')
+    expect(describeDays([0, 1, 2, 3, 4, 5, 6])).toBe('Täglich')
+    expect(describeDays([1, 3])).toBe('Mo, Mi')
+    expect(formatCountdown(65_000)).toBe('01:05')
+    expect(formatCountdown(3_725_000)).toBe('1:02:05')
+  })
+
+  it('speichert Zeitpläne am Schalter und migriert Schema 4', () => {
+    const home = createSampleHome()
+    const fx = home.floors[0].fixtures[0]
+    const entry = newScheduleEntry('off', '23:15')
+    const h = exec(startHistory(home), updateFixture(home.floors[0].id, fx.id, { schedule: [entry] }))
+    expect(() => Home.parse(h.present)).not.toThrow()
+    expect(h.present.floors[0].fixtures[0].schedule).toEqual([entry])
+    expect(migrateHome({ ...createHome('Alt'), schemaVersion: 4 }).schemaVersion).toBe(SCHEMA_VERSION)
+  })
+
+  it('erneuert eine alte Beispielwohnung und behält Kennung und Namen', () => {
+    const old = { ...createSampleHome(), template: undefined }
+    expect(isOutdatedSample(old)).toBe(true)
+    expect(isOutdatedSample(createSampleHome())).toBe(false)
+    expect(isOutdatedSample(createHome('Mein Zuhause'))).toBe(false)
+    const fresh = refreshSample({ ...old, id: 'x1', revision: 7 })
+    expect(fresh).toMatchObject({ id: 'x1', name: 'Beispielwohnung', revision: 8, template: { id: 'sample', version: SAMPLE_VERSION } })
+    expect(isOutdatedSample(fresh)).toBe(false)
+  })
+})
+
+describe('Hauszentrale', () => {
+  it('listet alle Geräte nach Raum, ohne Hauspanel', () => {
+    const home = createSampleHome()
+    const floors = hubFloors(home)
+    expect(floors).toHaveLength(1)
+    const living = floors[0].rooms.find((r) => r.name === 'Wohnen & Essen')!
+    // Licht, 3 Rollläden, 2 Steckdosen, Fernseher
+    expect(living.devices.map((d) => d.kind)).toEqual(['light', 'cover', 'cover', 'cover', 'outlet', 'outlet', 'media'])
+    const all = floors[0].rooms.flatMap((r) => r.devices)
+    expect(all.some((d) => 'kind' in d.item && d.item.kind === 'panel')).toBe(false)
+    expect(devicesOfKind(home, ['light'])).toHaveLength(6)
+    expect(devicesOfKind(home, ['cover'])).toHaveLength(7)
   })
 })

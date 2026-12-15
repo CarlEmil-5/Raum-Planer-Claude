@@ -29,6 +29,16 @@ describe('Demo-Geräte', () => {
     expect(again.get('light.nur-gelesen', 'light')).toMatchObject({ on: true })
   })
 
+  it('merkt sich Steckdosen und Fernseher über einen Neustart', () => {
+    const store = memory()
+    const p = createDemoProvider(store)
+    p.send('switch.s', 'outlet', { type: 'turn_on' })
+    p.send('media_player.t', 'media', { type: 'toggle' })
+    const again = createDemoProvider(store)
+    expect(again.get('switch.s', 'outlet')).toEqual({ kind: 'outlet', on: true })
+    expect(again.get('media_player.t', 'media')).toEqual({ kind: 'media', on: true })
+  })
+
   it('fährt Rollläden in Echtzeit und meldet Änderungen', () => {
     vi.useFakeTimers()
     const p = createDemoProvider(memory())
