@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { deviceKindOf, isActive, switchAction, type Controllable, type DeviceAction, type DeviceKind, type DeviceState } from '../core/devices'
+import { clampTemp, deviceKindOf, isActive, isClimate, switchAction, type Controllable, type DeviceAction, type DeviceKind, type DeviceState } from '../core/devices'
 import { devicesOfKind } from '../core/hub'
 import type { Home } from '../core/model'
 import { SAMPLE_DEVICE_STATES } from '../core/sample'
@@ -44,6 +44,20 @@ export function switchAll(home: Home, kinds: readonly DeviceKind[], to: 'on' | '
   for (const d of list) control(d.item, switchAction(d.kind, to))
   if (list.length) playClick('soft')
   return list.length
+}
+
+/** Raumklima: Solltemperatur für alle Heizkörper und Klimaanlagen eines Raums auf einmal setzen (schaltet sie ein) */
+export function setTemperatureAll(items: readonly Controllable[], value: number): void {
+  for (const f of items) {
+    const s = deviceState(f)
+    if (isClimate(s)) control(f, { type: 'set_temperature', value: clampTemp(s.kind, value) })
+  }
+}
+
+/** Raumklima: alle Heizkörper und Klimaanlagen eines Raums ein- oder ausschalten */
+export function switchClimateAll(items: readonly Controllable[], to: 'on' | 'off'): void {
+  for (const f of items) if (isClimate(deviceState(f))) control(f, { type: to === 'on' ? 'turn_on' : 'turn_off' })
+  playClick(to === 'on' ? 'on' : 'off')
 }
 
 export const providerLabel = (f: Controllable) => (f.device ? (getProvider(f.device.provider)?.label ?? 'Nicht verfügbar') : 'Kein Gerät')

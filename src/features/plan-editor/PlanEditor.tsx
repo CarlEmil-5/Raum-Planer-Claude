@@ -22,7 +22,7 @@ import {
 import { DEFAULTS, type Fixture, type Floor, type Furniture, type Opening, type Vec2, type Wall } from '../../core/model'
 import { deviceState, press, useDeviceVersion } from '../../app/devices'
 import { pressCancel, pressEnd, pressStart } from '../../app/gestures'
-import { isActive, roomLighting, shutterClosure, type Controllable } from '../../core/devices'
+import { formatTemp, isActive, isClimate, roomLighting, shutterClosure, tapOpensOptions, type Controllable } from '../../core/devices'
 import { useAssetUrl } from '../../app/assets'
 import { useStore, type Selection } from '../../app/store'
 
@@ -273,7 +273,8 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     }
     return null
   }
-  const tapDevice = (d: { item: Controllable; panel: boolean }) => (d.panel ? setHubOpen(true) : press(d.item))
+  // Heizung und Klimaanlage öffnen schon beim Tippen den Drehregler
+  const tapDevice = (d: { item: Controllable; panel: boolean }) => (d.panel ? setHubOpen(true) : tapOpensOptions(d.item) ? openDeviceSheet(floor.id, d.item.id) : press(d.item))
   const openOptions = (d: { item: Controllable; panel: boolean }) => (d.panel ? setHubOpen(true) : openDeviceSheet(floor.id, d.item.id))
 
   const hitTest = (p: Vec2): Selection | null => {
@@ -640,7 +641,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   const renderFixture = (fx: Fixture, cls: string) => {
     const c = fixtureAt(shown, fx)
     const st = cls.includes('draft') ? undefined : deviceState(fx)
-    const on = (st?.kind === 'light' || st?.kind === 'outlet') && isActive(st)
+    const on = (st?.kind === 'light' || st?.kind === 'outlet' || isClimate(st)) && isActive(st)
     const closed = st?.kind === 'cover' ? 1 - st.position / 100 : 0
     const x = sx(c.x)
     const y = sy(c.y)
@@ -660,6 +661,26 @@ export function PlanEditor({ floor }: { floor: Floor }) {
             <circle className="body" cx={x} cy={y} r={r} />
             <circle className="glyph-dot" cx={x - r * 0.38} cy={y} r={Math.max(1.2, r * 0.16)} />
             <circle className="glyph-dot" cx={x + r * 0.38} cy={y} r={Math.max(1.2, r * 0.16)} />
+          </>
+        ) : fx.kind === 'heater' || fx.kind === 'ac' ? (
+          <>
+            {/* Heizkörper mit Rippen bzw. Klimagerät mit Luftlamellen, längs der Wand */}
+            <g transform={`rotate(${(Math.atan2(c.normal.y, c.normal.x) * 180) / Math.PI + 90} ${x} ${y})`}>
+              <rect className="body" x={x - r * 1.6} y={y - r * 0.7} width={3.2 * r} height={1.4 * r} rx={fx.kind === 'ac' ? r * 0.5 : 2} />
+              <path
+                className="glyph"
+                d={
+                  fx.kind === 'heater'
+                    ? [-0.8, 0, 0.8].map((k) => `M ${x + r * k} ${y - r * 0.4} V ${y + r * 0.4}`).join(' ')
+                    : `M ${x - r * 1.1} ${y - r * 0.1} H ${x + r * 1.1} M ${x - r * 0.9} ${y + r * 0.3} H ${x + r * 0.9}`
+                }
+              />
+            </g>
+            {isClimate(st) && st.on && r >= 7 && (
+              <text className="temp-label" x={x + c.normal.x * r * 1.9} y={y + c.normal.y * r * 1.9 + 3.5} textAnchor="middle">
+                {formatTemp(st.target, false)}
+              </text>
+            )}
           </>
         ) : fx.kind === 'panel' ? (
           <>

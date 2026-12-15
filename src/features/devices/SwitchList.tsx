@@ -5,6 +5,7 @@ import { Icon } from '../../app/icons'
 import { useStore } from '../../app/store'
 import { DeviceControl } from './DeviceControl'
 import { useFixtureState } from './useFixtureState'
+import { deviceIcon } from './deviceIcon'
 import type { Furniture } from '../../core/model'
 import { isActive, isTvShape, type Controllable } from '../../core/devices'
 
@@ -14,9 +15,9 @@ function Row({ floor, f }: { floor: Floor; f: Controllable }) {
   const lit = s?.kind !== 'cover' && isActive(s)
   const isFixture = 'kind' in f
   return (
-    <li className={lit ? 'lit' : ''}>
+    <li className={`${'kind' in f ? f.kind : 'tv'}${lit ? ' lit' : ''}`}>
       <button type="button" className="sw-name" onClick={() => select({ kind: isFixture ? 'fixture' : 'furniture', id: f.id })}>
-        <Icon name={!isFixture ? 'tv' : f.kind === 'blind' ? 'blind' : f.kind === 'socket' ? 'socket' : 'bulb'} size={18} />
+        <Icon name={deviceIcon(f)} size={18} />
         <span>
           <strong>{f.name}</strong>
           <small>{[isFixture ? roomName(floor, f.roomId) : 'Gerät', describeState(s)].filter(Boolean).join(' · ')}</small>
@@ -33,7 +34,7 @@ export function SwitchList({ floor }: { floor: Floor }) {
   const setTool = useStore((s) => s.setTool)
   return (
     <div className="switches">
-      <h3>Licht, Rollläden, Steckdosen und Geräte</h3>
+      <h3>Licht, Rollläden, Steckdosen, Heizung und Geräte</h3>
       {items.length ? (
         <ul>
           {items.map((f) => (

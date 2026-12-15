@@ -491,3 +491,57 @@ button.label3d.lit { background: color-mix(in srgb, #ffe2a8 55%, #fff); }
   .hub-fab span { display: none; }
   .hub-fab { width: 48px; padding: 0; justify-content: center; }
 }
+
+/* Heizung und Klimaanlage: warme bzw. kühle Farbe, Drehregler für die Temperatur */
+:root { --heat: light-dark(#e8692c, #ff8a4c); --heat-soft: color-mix(in srgb, var(--heat) 20%, transparent); --cool: light-dark(#2b8fd6, #5ab4ff); --cool-soft: color-mix(in srgb, var(--cool) 20%, transparent); }
+.device-card.heater.lit { background: linear-gradient(160deg, color-mix(in srgb, var(--heat) 16%, var(--panel)), var(--panel) 70%); border-color: color-mix(in srgb, var(--heat) 45%, var(--line)); }
+.device-card.heater.lit .badge { background: var(--heat); color: #fff; box-shadow: 0 0 18px var(--heat-soft); }
+.device-card.ac.lit { background: linear-gradient(160deg, color-mix(in srgb, var(--cool) 16%, var(--panel)), var(--panel) 70%); border-color: color-mix(in srgb, var(--cool) 45%, var(--line)); }
+.device-card.ac.lit .badge { background: var(--cool); color: #fff; box-shadow: 0 0 18px var(--cool-soft); }
+.device-ctl.climate { justify-items: stretch; }
+.device-ctl.climate .knob-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.device-ctl.climate .step { width: 46px; height: 46px; min-height: 46px; padding: 0; border-radius: 50%; flex: none; }
+.device-ctl.climate.heater.on .power { background: var(--heat); border-color: transparent; color: #fff; }
+.device-ctl.climate.ac.on .power { background: var(--cool); border-color: transparent; color: #fff; }
+.device-ctl.climate.heater .presets button.on { border-color: var(--heat); background: var(--heat-soft); }
+.device-ctl.climate.ac .presets button.on { border-color: var(--cool); background: var(--cool-soft); }
+.device-ctl.climate.compact { align-items: center; }
+.device-ctl.climate.compact .step { width: 32px; height: 36px; min-height: 36px; border-radius: 10px; }
+.device-ctl.climate .temp, .room-climate .temp { min-width: 44px; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; font-size: 15px; }
+.device-ctl.climate.compact:not(.on) .temp { color: var(--mute); font-weight: 500; }
+.temp-knob { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; flex: none; max-width: 100%; height: auto; }
+.temp-knob:active { cursor: grabbing; }
+.temp-knob:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 50%; }
+.temp-knob .track { fill: none; stroke: var(--soft); stroke-width: 10; stroke-linecap: round; }
+.temp-knob .fill { fill: none; stroke: var(--mute); stroke-width: 10; stroke-linecap: round; transition: stroke .2s; }
+.temp-knob.heat.on .fill { stroke: var(--heat); }
+.temp-knob.cool.on .fill { stroke: var(--cool); }
+.temp-knob .tick { stroke: var(--line); stroke-width: 1.5; stroke-linecap: round; }
+.temp-knob .cap { fill: var(--panel); stroke: var(--line); stroke-width: 1; filter: drop-shadow(0 2px 5px rgb(0 0 0 / .18)); }
+.temp-knob .grip { fill: var(--mute); transition: fill .2s; }
+.temp-knob.heat.on .grip { fill: var(--heat); }
+.temp-knob.cool.on .grip { fill: var(--cool); }
+.temp-knob .val { font-size: 30px; font-weight: 700; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.temp-knob:not(.on) .val { fill: var(--mute); font-size: 24px; }
+.temp-knob .cur { font-size: 12.5px; fill: var(--mute); }
+.room-climate { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; padding: 6px 6px 6px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.room-climate.heating { background: linear-gradient(90deg, var(--heat-soft), var(--panel) 75%); border-color: color-mix(in srgb, var(--heat) 35%, var(--line)); }
+.room-climate.cooling { background: linear-gradient(90deg, var(--cool-soft), var(--panel) 75%); border-color: color-mix(in srgb, var(--cool) 35%, var(--line)); }
+.room-climate .rc-now { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.room-climate .rc-now > span { display: grid; line-height: 1.15; }
+.room-climate .rc-now strong { font-variant-numeric: tabular-nums; }
+.room-climate .rc-now small { color: var(--mute); font-size: 12px; }
+.room-climate .step { width: 32px; height: 36px; min-height: 36px; padding: 0; border-radius: 10px; }
+.room-climate .power { width: 44px; min-height: 36px; padding: 0; border-radius: 10px; }
+.room-climate.on .power { background: var(--accent); border-color: transparent; color: #fff; }
+.room-climate.heating .power { background: var(--heat); }
+.room-climate.cooling .power { background: var(--cool); }
+.room-climate:not(.on) .temp { color: var(--mute); font-weight: 500; }
+.plan .fixture.heater.on .body { fill: var(--heat); stroke: color-mix(in srgb, var(--heat) 60%, #000); filter: drop-shadow(0 0 4px var(--heat)); }
+.plan .fixture.ac.on .body { fill: var(--cool); stroke: color-mix(in srgb, var(--cool) 60%, #000); filter: drop-shadow(0 0 4px var(--cool)); }
+.plan .fixture .temp-label { font-size: 10px; font-weight: 650; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 3px; pointer-events: none; font-variant-numeric: tabular-nums; }
+.switches li.heater.lit { background: var(--heat-soft); }
+.switches li.heater.lit .sw-name .icon { color: var(--heat); }
+.switches li.ac.lit { background: var(--cool-soft); }
+.switches li.ac.lit .sw-name .icon { color: var(--cool); }
+.room-climate .rc-now strong, .room-climate .rc-now small { white-space: nowrap; }

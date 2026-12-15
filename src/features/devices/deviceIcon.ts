@@ -1,4 +1,6 @@
 import { isFixture, type Controllable } from '../../core/devices'
 
-/** Symbolname je Gerät: Fernseher, Rollladen, Steckdose oder Licht */
-export const deviceIcon = (item: Controllable) => (!isFixture(item) ? 'tv' : item.kind === 'blind' ? 'blind' : item.kind === 'socket' ? 'socket' : 'bulb')
+const FIXTURE_ICON: Record<string, string> = { blind: 'blind', socket: 'socket', heater: 'heater', ac: 'ac', panel: 'panel' }
+
+/** Symbolname je Gerät: Fernseher, Rollladen, Steckdose, Heizung, Klimaanlage oder Licht */
+export const deviceIcon = (item: Controllable) => (!isFixture(item) ? 'tv' : (FIXTURE_ICON[item.kind] ?? 'bulb'))

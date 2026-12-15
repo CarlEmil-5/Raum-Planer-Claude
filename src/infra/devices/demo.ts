@@ -1,11 +1,11 @@
-import { defaultState, reduceDevice, stepCover, type DeviceAction, type DeviceKind, type DeviceProvider, type DeviceState } from '../../core/devices'
+import { defaultState, isClimate, reduceDevice, stepClimate, stepCover, type DeviceAction, type DeviceKind, type DeviceProvider, type DeviceState } from '../../core/devices'
 
 const STORE_KEY = 'raumplaner.demoDevices'
 const TICK_MS = 100
 
 /**
- * Demo-Anbieter: simuliert Lichter, Rollläden, Steckdosen und Fernseher im Browser, ganz ohne echtes Gerät und ohne Konto.
- * Zustände bleiben im localStorage, Rollläden fahren in Echtzeit.
+ * Demo-Anbieter: simuliert Lichter, Rollläden, Steckdosen, Fernseher, Heizkörper und Klimaanlagen im Browser, ganz ohne echtes Gerät und ohne Konto.
+ * Zustände bleiben im localStorage, Rollläden fahren in Echtzeit, die gemessene Temperatur folgt Heizung und Klimaanlage.
  */
 export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): DeviceProvider {
   const states = new Map<string, DeviceState>(load(storage))
@@ -38,21 +38,38 @@ export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'>
     }
     return s
   }
+  /** Muss noch etwas laufen (fahrender Rollladen, Temperatur noch nicht am Ziel)? */
+  const busy = (s: DeviceState) => (s.kind === 'cover' ? s.target !== null : isClimate(s) ? stepClimate(s, TICK_MS / 1000) !== s : false)
   const tick = () => {
     let moving = false
+    let visible = false
     for (const [k, s] of states) {
-      if (s.kind !== 'cover' || s.target === null) continue
-      const next = stepCover(s, TICK_MS / 1000)
-      states.set(k, next)
-      if (next.target !== null) moving = true
+      if (s.kind === 'cover' && s.target !== null) {
+        const next = stepCover(s, TICK_MS / 1000)
+        states.set(k, next)
+        visible = true
+        if (next.target !== null) moving = true
+      } else if (isClimate(s)) {
+        const next = stepClimate(s, TICK_MS / 1000)
+        if (next === s) continue
+        states.set(k, next)
+        moving = true
+        // Nur melden, wenn sich die angezeigte Zehntelstelle ändert: spart Neuzeichnen
+        if (Math.round(next.current * 10) !== Math.round(s.current * 10) || !busy(next)) visible = true
+      }
     }
     if (!moving) {
       clearInterval(timer)
       timer = undefined
       save()
     }
-    changed()
+    if (visible || !moving) changed()
   }
+  const run = () => {
+    if (!timer) timer = setInterval(tick, TICK_MS)
+  }
+  // Nach dem Laden weiterlaufen lassen, was noch nicht am Ziel ist (z. B. Raum heizt noch auf)
+  if ([...states.values()].some(busy)) run()
 
   return {
     id: 'demo',
@@ -68,7 +85,7 @@ export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'>
       if (next === cur) return
       states.set(k, next)
       known.add(k)
-      if (next.kind === 'cover' && next.target !== null && !timer) timer = setInterval(tick, TICK_MS)
+      if (busy(next)) run()
       save()
       changed()
     },
@@ -77,6 +94,7 @@ export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'>
       if (known.has(k)) return
       known.add(k)
       states.set(k, state)
+      if (busy(state)) run()
       save()
       changed()
     },
@@ -112,5 +130,6 @@ function valid(s: unknown): s is DeviceState {
   if (o.kind === 'light') return typeof o.on === 'boolean' && typeof o.brightness === 'number'
   if (o.kind === 'cover') return typeof o.position === 'number' && (o.target === null || typeof o.target === 'number')
   if (o.kind === 'media' || o.kind === 'outlet') return typeof o.on === 'boolean'
+  if (o.kind === 'heater' || o.kind === 'ac') return typeof o.on === 'boolean' && typeof o.target === 'number' && typeof o.current === 'number'
   return false
 }

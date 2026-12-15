@@ -9,12 +9,17 @@ import { newId, type DeviceLink, type Fixture, type FixtureKind, type Floor, typ
 
 /** Übliche Montagehöhe für Schalter in m (DIN 18015-3: 105 cm) */
 export const SWITCH_HEIGHT = 1.05
-/** Wandelemente, die das Planen setzen kann: Licht- und Rollladenschalter, Steckdose und Hauspanel. Netzwerk folgt später. */
-export type SwitchKind = Extract<FixtureKind, 'switch' | 'blind' | 'socket' | 'panel'>
-export const SWITCH_KINDS: readonly SwitchKind[] = ['switch', 'blind', 'socket', 'panel']
-export const SWITCH_LABEL: Record<SwitchKind, string> = { switch: 'Licht', blind: 'Rollladen', socket: 'Steckdose', panel: 'Hauspanel' }
-/** Übliche Montagehöhen in m: Schalter 105 cm, Steckdosen 30 cm (DIN 18015-3), Wandtablet auf Augenhöhe 140 cm */
-export const MOUNT_HEIGHT: Record<SwitchKind, number> = { switch: SWITCH_HEIGHT, blind: SWITCH_HEIGHT, socket: 0.3, panel: 1.4 }
+/** Wandelemente, die das Planen setzen kann: Licht- und Rollladenschalter, Steckdose, Hauspanel, Heizkörper und Klimaanlage. Netzwerk folgt später. */
+export type SwitchKind = Extract<FixtureKind, 'switch' | 'blind' | 'socket' | 'panel' | 'heater' | 'ac'>
+export const SWITCH_KINDS: readonly SwitchKind[] = ['switch', 'blind', 'socket', 'heater', 'ac', 'panel']
+export const SWITCH_LABEL: Record<SwitchKind, string> = { switch: 'Licht', blind: 'Rollladen', socket: 'Steckdose', panel: 'Hauspanel', heater: 'Heizung', ac: 'Klimaanlage' }
+/**
+ * Übliche Montagehöhen (Mitte des Elements) in m: Schalter 105 cm, Steckdosen 30 cm (DIN 18015-3), Wandtablet auf Augenhöhe 140 cm,
+ * Heizkörper 60 cm hoch mit 15 cm Bodenabstand (Mitte 45 cm), Klimaanlage knapp unter der Decke (Mitte 215 cm).
+ */
+export const MOUNT_HEIGHT: Record<SwitchKind, number> = { switch: SWITCH_HEIGHT, blind: SWITCH_HEIGHT, socket: 0.3, panel: 1.4, heater: 0.45, ac: 2.15 }
+/** Breite der größeren Wandgeräte in m (Heizkörper, Klimaanlage), für Plan und 3D */
+export const FIXTURE_WIDTH: Partial<Record<SwitchKind, number>> = { heater: 0.8, ac: 0.9 }
 
 export interface FixturePose {
   /** Punkt auf der Wandoberfläche (bzw. die gespeicherte Position ohne Wand) */
@@ -75,7 +80,7 @@ export function uniqueName(floor: Floor, base: string): string {
 /** Demo-Gerät passend zur Schalterart, Namensschema wie bei Home Assistant. Das Hauspanel ist selbst kein Gerät. */
 export function demoDevice(kind: SwitchKind, id: string): DeviceLink | undefined {
   if (kind === 'panel') return undefined
-  const domain = kind === 'blind' ? 'cover' : kind === 'socket' ? 'switch' : 'light'
+  const domain = kind === 'blind' ? 'cover' : kind === 'socket' ? 'switch' : kind === 'heater' || kind === 'ac' ? 'climate' : 'light'
   return { provider: 'demo', ref: `${domain}.${id.slice(0, 8)}` }
 }
 
@@ -124,7 +129,8 @@ export function switchOnWall(floor: Floor, kind: SwitchKind, wall: Wall, along: 
     kind,
     name: uniqueName(floor, room ? `${label} ${room.name}` : label),
     position: point,
-    mountHeight: MOUNT_HEIGHT[kind],
+    // Die Klimaanlage bleibt bei niedrigen Wänden unter der Decke
+    mountHeight: kind === 'ac' ? Math.min(MOUNT_HEIGHT.ac, wall.height - 0.25) : MOUNT_HEIGHT[kind],
     wallId: wall.id,
     offset,
     side,
