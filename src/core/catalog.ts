@@ -1,3 +1,5 @@
+import { coplanarClashes } from './zfight'
+
 /**
  * Möbelbibliothek: Vorlagen mit typischen Maßen (m) und eine Bauanleitung aus einfachen Körpern.
  * Dieselben Teile ergeben das 2D-Symbol (Draufsicht) und das 3D-Modell, damit beides immer zusammenpasst.
@@ -90,6 +92,10 @@ const P = (kind: Part['kind'], x: number, z: number, y: number, w: number, d: nu
 
 /** Teile eines Möbels in seinem lokalen Koordinatensystem. Unbekannte Formen werden ein Quader. */
 export function furnitureParts(shape: string, size: { w: number; d: number; h: number }): Part[] {
+  return separateCoplanar(rawParts(shape, size))
+}
+
+function rawParts(shape: string, size: { w: number; d: number; h: number }): Part[] {
   const { w, d, h } = size
   const back = -d / 2
   switch (shape) {
@@ -259,6 +265,50 @@ export function furnitureParts(shape: string, size: { w: number; d: number; h: n
     default:
       return [P('box', 0, 0, 0, w, d, h)]
   }
+}
+
+/** Versatz, um den eine Fläche aus der gemeinsamen Ebene rückt (2 mm, mit bloßem Auge nicht zu sehen) */
+export const COPLANAR_GAP = 0.002
+/** Bis zu dieser Stärke gilt ein Teil als Platte, die sichtbar vorne liegen soll (Bild im Rahmen, Schranktür) */
+const PANEL = 0.021
+
+/**
+ * Löst deckungsgleiche Flächen auf, damit nichts flackert (Z-Fighting): Liegen zwei Seiten in derselben Ebene,
+ * rückt die des späteren Teils um COPLANAR_GAP. Dünne Platten wandern nach außen (bleiben sichtbar vorn),
+ * alle anderen Teile nach innen (verschwinden hinter dem früheren Teil).
+ */
+export function separateCoplanar(parts: Part[]): Part[] {
+  const out = parts.map((p) => ({ ...p }))
+  for (let round = 0; round < 3; round++) {
+    const clashes = coplanarClashes(out)
+    if (!clashes.length) break
+    const done = new Set<string>()
+    for (const { b, face } of clashes) {
+      const key = `${b}${face}`
+      if (done.has(key)) continue
+      done.add(key)
+      const p = out[b]
+      const axis = face[1] as 'x' | 'y' | 'z'
+      const max = face[0] === '+'
+      const size = axis === 'x' ? p.w : axis === 'y' ? p.h : p.d
+      const grow = size <= PANEL ? COPLANAR_GAP : -COPLANAR_GAP
+      // Die Fläche wandert um grow nach außen; die Gegenseite bleibt stehen
+      if (axis === 'y') {
+        p.h += grow
+        if (!max) p.y -= grow
+      } else {
+        const shift = (max ? grow : -grow) / 2
+        if (axis === 'x') {
+          p.w += grow
+          p.x += shift
+        } else {
+          p.d += grow
+          p.z += shift
+        }
+      }
+    }
+  }
+  return out
 }
 
 /** Ecken des Möbel-Umrisses in Plankoordinaten (für Treffertest und Kollision). */
