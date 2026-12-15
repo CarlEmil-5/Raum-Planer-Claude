@@ -34,8 +34,8 @@ export function DeviceSheet() {
 
   if (!sheet || !floor || !item || !item.device) return null
   return (
-    <div className="sheet-backdrop" onClick={close}>
-      <section className="sheet device-sheet" role="dialog" aria-modal="true" aria-label={`Optionen ${item.name}`} onClick={(e) => e.stopPropagation()}>
+    <div className="ds-backdrop" onClick={close}>
+      <section className="ds device-sheet" role="dialog" aria-modal="true" aria-label={`Optionen ${item.name}`} onClick={(e) => e.stopPropagation()}>
         <SheetBody floor={floor} item={item} onClose={close} />
       </section>
     </div>
@@ -58,11 +58,11 @@ function SheetBody({ floor, item, onClose }: { floor: Floor; item: Controllable;
 
   return (
     <>
-      <header className="sheet-head">
+      <header className="ds-head">
         <span className={`badge${active ? ' lit' : ''}`}>
           <Icon name={deviceIcon(item)} size={22} />
         </span>
-        <label className="sheet-name">
+        <label className="ds-name">
           <span className="sr-only">Name</span>
           <input key={item.id + item.name} defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== item.name && update({ name: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
           <small>{[room?.name ?? 'Kein Raum', describeState(s)].join(' · ')}</small>

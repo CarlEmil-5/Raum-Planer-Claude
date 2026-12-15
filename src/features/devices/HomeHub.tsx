@@ -47,13 +47,13 @@ export function HomeHub() {
   const all = (kinds: Parameters<typeof switchAll>[1], to: 'on' | 'off') => () => switchAll(home, kinds, to)
 
   return (
-    <div className="sheet-backdrop" onClick={() => setOpen(false)}>
-      <section className="sheet hub" role="dialog" aria-modal="true" aria-label="Hauszentrale" onClick={(e) => e.stopPropagation()}>
-        <header className="sheet-head">
+    <div className="ds-backdrop" onClick={() => setOpen(false)}>
+      <section className="ds hub" role="dialog" aria-modal="true" aria-label="Hauszentrale" onClick={(e) => e.stopPropagation()}>
+        <header className="ds-head">
           <span className="badge lit">
             <Icon name="hub" size={22} />
           </span>
-          <span className="sheet-title">
+          <span className="ds-title">
             <h2>Hauszentrale</h2>
             <small>{home.name} · alle Geräte</small>
           </span>
