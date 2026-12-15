@@ -3,7 +3,7 @@ import { checkFitCached } from '../../core/fit'
 import { measureTargets, pathLength, snapMeasure } from '../../core/measure'
 import { footprint, furnitureParts } from '../../core/catalog'
 import { addFixture, addOpening, addRoom, addWall, calibrateUnderlay, clampOpening, moveVertex, moveVertexInFloor, updateFixture, updateFurniture, updateOpening, updateUnderlay } from '../../core/commands'
-import { fixturePose, SWITCH_LABEL, switchOnWall } from '../../core/fixtures'
+import { fixturePose, SWITCH_KINDS, SWITCH_LABEL, switchOnWall } from '../../core/fixtures'
 import {
   bounds,
   centroid,
@@ -20,8 +20,9 @@ import {
   snapToPoints,
 } from '../../core/geometry'
 import { DEFAULTS, type Fixture, type Floor, type Furniture, type Opening, type Vec2, type Wall } from '../../core/model'
-import { deviceState, useDeviceVersion } from '../../app/devices'
-import { roomLighting, shutterClosure } from '../../core/devices'
+import { deviceState, press, useDeviceVersion } from '../../app/devices'
+import { pressCancel, pressEnd, pressStart } from '../../app/gestures'
+import { isActive, roomLighting, shutterClosure, type Controllable } from '../../core/devices'
 import { useAssetUrl } from '../../app/assets'
 import { useStore, type Selection } from '../../app/store'
 
@@ -83,6 +84,8 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   const setTool = useStore((s) => s.setTool)
   const switchKind = useStore((s) => s.switchKind)
   const setSwitchKind = useStore((s) => s.setSwitchKind)
+  const openDeviceSheet = useStore((s) => s.openDeviceSheet)
+  const setHubOpen = useStore((s) => s.setHubOpen)
   // Gerätezustände (Licht an, Rollladenstellung) zeichnen das Symbol live mit
   const deviceVersion = useDeviceVersion()
   const underlayUrl = useAssetUrl(floor.underlay?.assetId)
@@ -105,6 +108,8 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   const pinch = useRef<{ d0: number; mx: number; my: number; view: View } | null>(null)
   const pendingTap = useRef<{ id: number; x: number; y: number; alt: boolean } | null>(null)
   const blocked = useRef(false)
+  // Gerät unter dem Finger: Tippen schaltet, Doppeltippen oder langes Drücken öffnet die Optionen, Ziehen verschiebt
+  const devicePress = useRef<{ hit: Selection; x: number; y: number; moved: boolean } | null>(null)
 
   // Größe des Zeichenbereichs verfolgen, beim ersten Mal den Grundriss einpassen
   useEffect(() => {
@@ -255,6 +260,22 @@ export function PlanEditor({ floor }: { floor: Floor }) {
 
   const drawOrder = useMemo(() => [...shown.furniture].sort((a, b) => a.size.h - b.size.h), [shown.furniture])
 
+  /** Bedienbares Gerät hinter einem Treffer: Schalter mit Gerät, Hauspanel oder Fernseher */
+  const deviceOf = (hit: Selection | null): { item: Controllable; panel: boolean } | null => {
+    if (hit?.kind === 'fixture') {
+      const fx = floor.fixtures.find((x) => x.id === hit.id)
+      if (fx?.kind === 'panel') return { item: fx, panel: true }
+      return fx?.device ? { item: fx, panel: false } : null
+    }
+    if (hit?.kind === 'furniture') {
+      const f = floor.furniture.find((x) => x.id === hit.id)
+      return f?.device ? { item: f, panel: false } : null
+    }
+    return null
+  }
+  const tapDevice = (d: { item: Controllable; panel: boolean }) => (d.panel ? setHubOpen(true) : press(d.item))
+  const openOptions = (d: { item: Controllable; panel: boolean }) => (d.panel ? setHubOpen(true) : openDeviceSheet(floor.id, d.item.id))
+
   const hitTest = (p: Vec2): Selection | null => {
     const tol = HIT_PX / view.scale
     for (const fx of [...shown.fixtures].reverse()) if (dist(p, fixtureAt(shown, fx)) <= (fixRadius(view.scale) + 4) / view.scale) return { kind: 'fixture', id: fx.id }
@@ -330,6 +351,8 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       const r = svgRef.current!.getBoundingClientRect()
       pinch.current = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top, view }
       pendingTap.current = null
+      devicePress.current = null
+      pressCancel()
       setDrag(null)
       blocked.current = true
       return
@@ -351,7 +374,15 @@ export function PlanEditor({ floor }: { floor: Floor }) {
         return
       }
       const hit = hitTest(raw)
-      select(hit)
+      const device = deviceOf(hit)
+      if (device && hit) {
+        // Geräte (Schalter, Steckdosen, Fernseher, Hauspanel) werden nicht ausgewählt, sondern bedient
+        devicePress.current = { hit, x: e.clientX, y: e.clientY, moved: false }
+        pressStart(() => {
+          setDrag(null)
+          openOptions(device)
+        })
+      } else select(hit)
       if (hit?.kind === 'furniture') {
         const f = floor.furniture.find((x) => x.id === hit.id)!
         setDrag({ type: 'furniture', id: f.id, start: raw, orig: f.position, to: f.position })
@@ -407,8 +438,16 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       return
     }
 
+    const dp = devicePress.current
+    if (dp && !dp.moved && Math.hypot(e.clientX - dp.x, e.clientY - dp.y) > TAP_SLOP) {
+      // Aus dem Tippen wird ein Verschieben: jetzt erst auswählen
+      dp.moved = true
+      pressCancel()
+      select(dp.hit)
+    }
     const raw = toWorld(e.clientX, e.clientY)
     if (drag) {
+      if (dp && !dp.moved) return
       if (drag.type === 'pan') moveView((v) => ({ ...v, ox: drag.ox + e.clientX - drag.x, oy: drag.oy + e.clientY - drag.y }))
       else if (drag.type === 'furniture') {
         const to = { x: drag.orig.x + raw.x - drag.start.x, y: drag.orig.y + raw.y - drag.start.y }
@@ -448,6 +487,14 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       setCursor(null)
       return
     }
+    const dp = devicePress.current
+    devicePress.current = null
+    if (dp && !dp.moved) {
+      setDrag(null)
+      const device = deviceOf(dp.hit)
+      if (device) pressEnd(dp.hit.id, () => tapDevice(device), () => openOptions(device))
+      return
+    }
     if (!drag) return
     if (drag.type === 'furniture' && !samePoint(drag.to, drag.orig)) dispatch(updateFurniture(floor.id, drag.id, { position: drag.to }))
     if (drag.type === 'vertex' && !samePoint(drag.from, drag.to)) dispatch(moveVertex(floor.id, drag.from, drag.to))
@@ -467,6 +514,8 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     pointers.current.delete(e.pointerId)
     pinch.current = null
     pendingTap.current = null
+    devicePress.current = null
+    pressCancel()
     if (pointers.current.size === 0) blocked.current = false
     setDrag(null)
   }
@@ -591,7 +640,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
   const renderFixture = (fx: Fixture, cls: string) => {
     const c = fixtureAt(shown, fx)
     const st = cls.includes('draft') ? undefined : deviceState(fx)
-    const on = st?.kind === 'light' && st.on
+    const on = (st?.kind === 'light' || st?.kind === 'outlet') && isActive(st)
     const closed = st?.kind === 'cover' ? 1 - st.position / 100 : 0
     const x = sx(c.x)
     const y = sy(c.y)
@@ -605,6 +654,17 @@ export function PlanEditor({ floor }: { floor: Floor }) {
             <rect className="body" x={x - r} y={y - r} width={2 * r} height={2 * r} rx={3} />
             {closed > 0.01 && <rect className="fill" x={x - r + 2} y={y - r + 2} width={2 * r - 4} height={(2 * r - 4) * closed} rx={1.5} />}
             <path className="glyph" d={`M ${x - r * 0.45} ${y - r * 0.1} l ${r * 0.45} ${-r * 0.45} l ${r * 0.45} ${r * 0.45} M ${x - r * 0.45} ${y + r * 0.2} l ${r * 0.45} ${r * 0.45} l ${r * 0.45} ${-r * 0.45}`} />
+          </>
+        ) : fx.kind === 'socket' ? (
+          <>
+            <circle className="body" cx={x} cy={y} r={r} />
+            <circle className="glyph-dot" cx={x - r * 0.38} cy={y} r={Math.max(1.2, r * 0.16)} />
+            <circle className="glyph-dot" cx={x + r * 0.38} cy={y} r={Math.max(1.2, r * 0.16)} />
+          </>
+        ) : fx.kind === 'panel' ? (
+          <>
+            <rect className="body" x={x - r * 1.25} y={y - r * 0.85} width={2.5 * r} height={1.7 * r} rx={2.5} />
+            <rect className="screen" x={x - r * 0.95} y={y - r * 0.55} width={1.9 * r} height={1.1 * r} rx={1} />
           </>
         ) : (
           <>
@@ -876,7 +936,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
       {tool === 'switch' && (
         <div className="draft-bar">
           <div className="seg" role="group" aria-label="Schalterart">
-            {(['switch', 'blind'] as const).map((k) => (
+            {SWITCH_KINDS.map((k) => (
               <button key={k} type="button" className={switchKind === k ? 'on' : ''} onClick={() => setSwitchKind(k)}>
                 {SWITCH_LABEL[k]}
               </button>

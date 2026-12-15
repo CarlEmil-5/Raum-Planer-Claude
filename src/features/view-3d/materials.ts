@@ -244,3 +244,51 @@ export function tvTexture(): THREE.Texture {
   tvTex.repeat.set(0.85, 1)
   return tvTex
 }
+
+let panelTex: THREE.Texture | null = null
+
+/** Bildschirm des Hauspanels: Kacheln für Räume und Geräte wie in der Hauszentrale (selbst gezeichnet) */
+export function panelTexture(): THREE.Texture {
+  if (panelTex) return panelTex
+  const c = document.createElement('canvas')
+  c.width = 384
+  c.height = 256
+  const g = c.getContext('2d')!
+  const bg = g.createLinearGradient(0, 0, 384, 256)
+  bg.addColorStop(0, '#1c2433')
+  bg.addColorStop(1, '#0f141d')
+  g.fillStyle = bg
+  g.fillRect(0, 0, 384, 256)
+  g.fillStyle = '#e9eef7'
+  g.font = '600 22px system-ui, sans-serif'
+  g.fillText('Zuhause', 20, 36)
+  g.fillStyle = '#8ea0bd'
+  g.font = '15px system-ui, sans-serif'
+  g.fillText('21,5 °C · alles ruhig', 20, 58)
+  const tiles: [string, string][] = [
+    ['#ffcf6e', 'Licht'],
+    ['#7fb3ff', 'Rollläden'],
+    ['#6fdc8c', 'Steckdosen'],
+    ['#b59bff', 'Fernseher'],
+    ['#ffcf6e', 'Szenen'],
+    ['#7fb3ff', 'Zeitpläne'],
+  ]
+  tiles.forEach(([col, label], i) => {
+    const x = 20 + (i % 3) * 118
+    const y = 78 + Math.floor(i / 3) * 86
+    g.fillStyle = '#25304a'
+    g.beginPath()
+    g.roundRect(x, y, 108, 74, 12)
+    g.fill()
+    g.fillStyle = col
+    g.beginPath()
+    g.arc(x + 22, y + 24, 9, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#e9eef7'
+    g.font = '600 15px system-ui, sans-serif'
+    g.fillText(label, x + 12, y + 60)
+  })
+  panelTex = new THREE.CanvasTexture(c)
+  panelTex.colorSpace = THREE.SRGBColorSpace
+  return panelTex
+}

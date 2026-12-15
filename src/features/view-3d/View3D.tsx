@@ -192,6 +192,8 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   const setLook = useStore((s) => s.setLook3d)
   const selection = useStore((s) => s.selection)
   const select = useStore((s) => s.select)
+  const openDeviceSheet = useStore((s) => s.openDeviceSheet)
+  const setHubOpen = useStore((s) => s.setHubOpen)
   const walkRoomId = useStore((s) => s.walkRoomId)
   const enterRoom = useStore((s) => s.enterRoom)
   const leaveWalk = useStore((s) => s.leaveWalk)
@@ -283,6 +285,8 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
             lights={devices.get(f.id)!.lights}
             shutters={devices.get(f.id)!.shutters}
             onSelect={select}
+            onDeviceOptions={openDeviceSheet}
+            onHub={() => setHubOpen(true)}
             onRoom={(room, point) => {
               if (walking) {
                 // Im Rundgang: zum angetippten Punkt laufen

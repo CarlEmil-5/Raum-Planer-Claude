@@ -9,9 +9,12 @@ import { newId, type DeviceLink, type Fixture, type FixtureKind, type Floor, typ
 
 /** Übliche Montagehöhe für Schalter in m (DIN 18015-3: 105 cm) */
 export const SWITCH_HEIGHT = 1.05
-/** Schalter, die das Planen kennt. Steckdosen und Netzwerk folgen später. */
-export type SwitchKind = Extract<FixtureKind, 'switch' | 'blind'>
-export const SWITCH_LABEL: Record<SwitchKind, string> = { switch: 'Licht', blind: 'Rollladen' }
+/** Wandelemente, die das Planen setzen kann: Licht- und Rollladenschalter, Steckdose und Hauspanel. Netzwerk folgt später. */
+export type SwitchKind = Extract<FixtureKind, 'switch' | 'blind' | 'socket' | 'panel'>
+export const SWITCH_KINDS: readonly SwitchKind[] = ['switch', 'blind', 'socket', 'panel']
+export const SWITCH_LABEL: Record<SwitchKind, string> = { switch: 'Licht', blind: 'Rollladen', socket: 'Steckdose', panel: 'Hauspanel' }
+/** Übliche Montagehöhen in m: Schalter 105 cm, Steckdosen 30 cm (DIN 18015-3), Wandtablet auf Augenhöhe 140 cm */
+export const MOUNT_HEIGHT: Record<SwitchKind, number> = { switch: SWITCH_HEIGHT, blind: SWITCH_HEIGHT, socket: 0.3, panel: 1.4 }
 
 export interface FixturePose {
   /** Punkt auf der Wandoberfläche (bzw. die gespeicherte Position ohne Wand) */
@@ -69,8 +72,35 @@ export function uniqueName(floor: Floor, base: string): string {
   for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`
 }
 
-/** Demo-Gerät passend zur Schalterart, Namensschema wie bei Home Assistant */
-export const demoDevice = (kind: SwitchKind, id: string): DeviceLink => ({ provider: 'demo', ref: `${kind === 'blind' ? 'cover' : 'light'}.${id.slice(0, 8)}` })
+/** Demo-Gerät passend zur Schalterart, Namensschema wie bei Home Assistant. Das Hauspanel ist selbst kein Gerät. */
+export function demoDevice(kind: SwitchKind, id: string): DeviceLink | undefined {
+  if (kind === 'panel') return undefined
+  const domain = kind === 'blind' ? 'cover' : kind === 'socket' ? 'switch' : 'light'
+  return { provider: 'demo', ref: `${domain}.${id.slice(0, 8)}` }
+}
+
+/** Mitte eines Fensters im Plan */
+function windowCenter(floor: Floor, o: Opening): Vec2 | undefined {
+  const w = floor.walls.find((x) => x.id === o.wallId)
+  if (!w) return undefined
+  const { u } = frame(w)
+  return { x: w.a.x + u.x * o.offset, y: w.a.y + u.y * o.offset }
+}
+
+/** Das Fenster des Raums, das einem Punkt (Schalter) am nächsten liegt. So steuert ein Rollladenschalter das Fenster, neben dem er hängt. */
+export function nearestWindow(floor: Floor, roomId: string, point: Vec2): Opening | undefined {
+  let best: Opening | undefined
+  let bestD = Infinity
+  for (const o of windowsOfRoom(floor, roomId)) {
+    const c = windowCenter(floor, o)
+    const d = c ? dist(c, point) : Infinity
+    if (d < bestD) {
+      best = o
+      bestD = d
+    }
+  }
+  return best
+}
 
 /**
  * Neuer Schalter an einer Wand. Die Seite ergibt sich aus dem angetippten Punkt,
@@ -88,23 +118,24 @@ export function switchOnWall(floor: Floor, kind: SwitchKind, wall: Wall, along: 
   const point = face(side)
   const room = roomInFront(floor, point, nrm(side))
   const label = SWITCH_LABEL[kind]
+  const win = kind === 'blind' && room ? nearestWindow(floor, room.id, point) : undefined
   return {
     id,
     kind,
     name: uniqueName(floor, room ? `${label} ${room.name}` : label),
     position: point,
-    mountHeight: SWITCH_HEIGHT,
+    mountHeight: MOUNT_HEIGHT[kind],
     wallId: wall.id,
     offset,
     side,
     roomId: room?.id,
-    targets: kind === 'blind' && room ? windowsOfRoom(floor, room.id).map((o) => o.id) : undefined,
+    targets: kind === 'blind' ? (win ? [win.id] : []) : undefined,
     dimmable: kind === 'switch' ? true : undefined,
     device: demoDevice(kind, id),
   }
 }
 
-/** Schalter, die das Planen anzeigt und steuert */
-export const isSwitch = (f: Fixture): f is Fixture & { kind: SwitchKind } => f.kind === 'switch' || f.kind === 'blind'
+/** Wandelemente, die das Planen anzeigt und steuert */
+export const isSwitch = (f: Fixture): f is Fixture & { kind: SwitchKind } => (SWITCH_KINDS as readonly string[]).includes(f.kind)
 
 export const roomName = (floor: Floor, roomId: string | undefined) => floor.rooms.find((r) => r.id === roomId)?.name

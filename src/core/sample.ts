@@ -4,6 +4,9 @@ import { switchOnWall, type SwitchKind } from './fixtures'
 import { demoTv, isTvShape, type DeviceState } from './devices'
 import { createHome, newId, type Home } from './model'
 
+/** Stand der Vorlage. Erhöhen, wenn die Beispielwohnung neue Funktionen zeigt: gespeicherte Beispielwohnungen werden dann beim Öffnen erneuert. */
+export const SAMPLE_VERSION = 2
+
 /**
  * Beispielwohnung (ca. 75 m²) zum Ausprobieren: Wände, Räume, Türen, Fenster und Möbel.
  * Wird komplett über Befehle aufgebaut, damit sie dieselben Regeln einhält wie selbst gezeichnete Pläne.
@@ -38,7 +41,7 @@ export function createSampleHome(now = new Date()): Home {
   const [wTop1, wTop2, , wEntry, , wBotOffice, wBotBath, wBotBed, , wLeftLiving] = outer
   const wKitchen = wall([6, 0], [6, 3])
   const wHallLiving = wall([6, 3], [6, 4.5])
-  wall([6, 3], [10, 3])
+  const wKitchenHall = wall([6, 3], [10, 3])
   const wBedLiving = wall([0, 4.5], [5, 4.5])
   wall([5, 4.5], [6, 4.5])
   const wHallBath = wall([6, 4.5], [7.5, 4.5])
@@ -70,21 +73,35 @@ export function createSampleHome(now = new Date()): Home {
   room('Bad', [[5, 4.5], [7.5, 4.5], [7.5, 7.5], [5, 7.5]])
   room('Arbeitszimmer', [[7.5, 4.5], [10, 4.5], [10, 7.5], [7.5, 7.5]])
 
-  // Licht- und Rollladenschalter neben den Türen, auf der Raumseite
+  // Wandelemente auf der Raumseite: tap ist ein Punkt auf der gewünschten Seite der Wand
   const sw = (kind: SwitchKind, wallId: string, offset: number, x: number, y: number) => {
     const fl = home.floors[0]
     const w = fl.walls.find((x) => x.id === wallId)
     if (w) run(addFixture(f, switchOnWall(fl, kind, w, offset, { x, y })))
   }
+  // Lichtschalter neben den Türen
   sw('switch', wHallLiving, 1.3, 5.8, 4.3)
-  sw('blind', wBedLiving, 3.5, 3.5, 4.3)
   sw('switch', wKitchen, 2.75, 6.2, 2.75)
   sw('switch', wEntry, 1.38, 9.8, 4.38)
   sw('switch', wBedLiving, 3.55, 3.55, 4.7)
-  sw('blind', wBedLiving, 3.25, 3.25, 4.7)
   sw('switch', wHallBath, 1.3, 7.3, 4.7)
   sw('switch', wHallOffice, 1.6, 9.1, 4.7)
-  sw('blind', wHallOffice, 1.9, 9.4, 4.7)
+  // Jedes Fenster hat einen Rollladen und daneben einen eigenen Schalter (Außenwände: Raumseite wird automatisch gewählt)
+  sw('blind', wTop1, 0.7, 0.7, 0.2)
+  sw('blind', wTop1, 5.3, 5.3, 0.2)
+  sw('blind', wLeftLiving, 3.5, 0.2, 1.0)
+  sw('blind', wTop2, 1.4, 7.4, 0.2)
+  sw('blind', wBotBed, 1.5, 3.5, 7.3)
+  sw('blind', wBotBath, 1.75, 5.75, 7.3)
+  sw('blind', wBotOffice, 2.05, 7.95, 7.3)
+  // Steckdosen auf 30 cm
+  sw('socket', wTop1, 2.3, 2.3, 0.2)
+  sw('socket', wLeftLiving, 0.6, 0.2, 3.9)
+  sw('socket', wKitchen, 2.5, 6.2, 2.5)
+  sw('socket', wBedLiving, 2.0, 2.0, 4.7)
+  sw('socket', wBotOffice, 0.4, 9.6, 7.3)
+  // Hauspanel (Tablet) im Flur: öffnet die Hauszentrale
+  sw('panel', wKitchenHall, 3.3, 9.3, 3.2)
 
   const put = (catalogId: string, x: number, y: number, rotation = 0) => {
     const item = CATALOG.find((c) => c.id === catalogId)
@@ -153,12 +170,21 @@ export function createSampleHome(now = new Date()): Home {
   put('coat-rack', 8.3, 3.25)
   put('art', 7.0, 3.08)
 
-  return { ...home, revision: 1 }
+  return { ...home, revision: 1, template: { id: 'sample', version: SAMPLE_VERSION } }
+}
+
+/** Gespeicherte Beispielwohnung von einem älteren Vorlagenstand? Ältere Stände kennen die Vorlagen-Kennung noch nicht. */
+export const isOutdatedSample = (home: Home): boolean => (home.template ? home.template.id === 'sample' && home.template.version < SAMPLE_VERSION : home.name === 'Beispielwohnung')
+
+/** Beispielwohnung neu aufbauen und dabei Kennung, Namen und Anlagedatum behalten */
+export function refreshSample(home: Home, now = new Date()): Home {
+  const fresh = createSampleHome(now)
+  return { ...fresh, id: home.id, name: home.name, createdAt: home.createdAt, revision: home.revision + 1 }
 }
 
 /**
  * So steht die Beispielwohnung beim ersten Öffnen da: abends im Wohnzimmer und in der Küche Licht an,
- * im Schlafzimmer der Rollladen fast zu, im Arbeitszimmer halb. Gilt nur, solange die Geräte noch nie geschaltet wurden.
+ * im Schlafzimmer der Rollladen fast zu, im Arbeitszimmer halb, eine Steckdose im Wohnzimmer an. Gilt nur, solange die Geräte noch nie geschaltet wurden.
  */
 export const SAMPLE_DEVICE_STATES: Record<string, DeviceState> = {
   'Licht Wohnen & Essen': { kind: 'light', on: true, brightness: 75 },
@@ -166,4 +192,5 @@ export const SAMPLE_DEVICE_STATES: Record<string, DeviceState> = {
   'Rollladen Wohnen & Essen': { kind: 'cover', position: 100, target: null },
   'Rollladen Schlafzimmer': { kind: 'cover', position: 20, target: null },
   'Rollladen Arbeitszimmer': { kind: 'cover', position: 55, target: null },
+  'Steckdose Wohnen & Essen': { kind: 'outlet', on: true },
 }

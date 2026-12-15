@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import { deviceKindOf, type Controllable, type DeviceAction, type DeviceState } from '../core/devices'
+import { deviceKindOf, isActive, switchAction, type Controllable, type DeviceAction, type DeviceKind, type DeviceState } from '../core/devices'
+import { devicesOfKind } from '../core/hub'
 import type { Home } from '../core/model'
 import { SAMPLE_DEVICE_STATES } from '../core/sample'
 import { allProviders, getProvider } from '../infra/devices'
+import { playClick } from './sound'
 
 /**
  * Brücke zwischen Oberfläche und Geräte-Anbietern. Komponenten lesen Zustände und senden Befehle
@@ -26,6 +28,22 @@ export function deviceState(f: Controllable): DeviceState | undefined {
 export function control(f: Controllable, action: DeviceAction): void {
   if (!f.device) return
   void getProvider(f.device.provider)?.send(f.device.ref, deviceKindOf(f), action)
+}
+
+/** Antippen eines Geräts: umschalten, mit Klick wie beim echten Schalter */
+export function press(f: Controllable): void {
+  const before = deviceState(f)
+  if (!before) return
+  control(f, { type: 'toggle' })
+  playClick(before.kind === 'cover' ? 'on' : isActive(before) ? 'off' : 'on')
+}
+
+/** Sammelschaltung für die Hauszentrale, z. B. alle Lichter aus oder alle Rollläden runter */
+export function switchAll(home: Home, kinds: readonly DeviceKind[], to: 'on' | 'off'): number {
+  const list = devicesOfKind(home, kinds)
+  for (const d of list) control(d.item, switchAction(d.kind, to))
+  if (list.length) playClick('soft')
+  return list.length
 }
 
 export const providerLabel = (f: Controllable) => (f.device ? (getProvider(f.device.provider)?.label ?? 'Nicht verfügbar') : 'Kein Gerät')

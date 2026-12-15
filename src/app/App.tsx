@@ -5,6 +5,9 @@ import { ExportMenu } from '../features/export/ExportMenu'
 import { Library } from '../features/library/Library'
 import { RoomFromPhoto } from '../features/photo-measure/RoomFromPhoto'
 import { AccountButton } from '../features/account/AccountButton'
+import { DeviceSheet } from '../features/devices/DeviceSheet'
+import { HomeHub } from '../features/devices/HomeHub'
+import { useAutomation } from './automation'
 import { HeroArt } from './HeroArt'
 import { Icon } from './icons'
 import { Inspector } from './Inspector'
@@ -19,7 +22,7 @@ const TOOLS: { id: Tool; label: string; key: string; hint: string; draws?: boole
   { id: 'room', label: 'Raum', key: 'R', hint: 'Ecken antippen, ersten Punkt erneut antippen oder „Raum schließen“.', draws: true },
   { id: 'door', label: 'Tür', key: 'T', hint: 'Auf eine Wand tippen setzt eine Tür (88,5 × 201 cm).', draws: true },
   { id: 'window', label: 'Fenster', key: 'F', hint: 'Auf eine Wand tippen setzt ein Fenster (101 × 126 cm, Brüstung 90 cm).', draws: true },
-  { id: 'switch', label: 'Schalter', key: 'S', hint: 'Auf eine Wand tippen setzt einen Licht- oder Rollladenschalter auf der Raumseite. Antippen öffnet die Steuerung.', draws: true },
+  { id: 'switch', label: 'Schalter', key: 'S', hint: 'Auf eine Wand tippen setzt Lichtschalter, Rollladenschalter, Steckdose oder Hauspanel auf der Raumseite. Später schaltet Antippen, Doppeltippen öffnet die Optionen.', draws: true },
   { id: 'furniture', label: 'Möbel', key: 'M', hint: 'Möbel aus der Bibliothek wählen.' },
   { id: 'measure', label: 'Messen', key: 'L', hint: 'Punkte antippen misst Strecken und addiert sie. Fängt an Wandoberflächen, Ecken und Möbelkanten, Alt misst frei. Esc beginnt neu.', draws: true },
 ]
@@ -38,6 +41,8 @@ export function App() {
   const floor = useFloor()
   const s = useStore()
   const [ready, setReady] = useState(false)
+  // Timer und Zeitpläne der Geräte laufen, solange die App offen ist
+  useAutomation(home)
 
   useEffect(() => {
     init().finally(() => setReady(true))
@@ -53,6 +58,8 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select')) return
+      // Offene Hauszentrale oder Optionen: keine Werkzeugkürzel dahinter
+      if (useStore.getState().hubOpen || useStore.getState().deviceSheet) return
       const mod = e.metaKey || e.ctrlKey
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault()
@@ -190,7 +197,14 @@ export function App() {
             {active && <p className="tip">{active.hint}</p>}
           </>
         )}
+        <button type="button" className="hub-fab" onClick={() => s.setHubOpen(true)} title="Hauszentrale: alle Geräte steuern" aria-label="Hauszentrale öffnen">
+          <Icon name="hub" size={20} />
+          <span>Hauszentrale</span>
+        </button>
       </main>
+
+      <HomeHub />
+      <DeviceSheet />
 
       {s.photoOpen && <RoomFromPhoto floor={floor} onClose={() => s.setPhotoOpen(false)} />}
 

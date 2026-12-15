@@ -1,6 +1,7 @@
 import { describeState } from '../../core/devices'
 import type { Controllable } from '../../core/devices'
-import { control } from '../../app/devices'
+import { control, press } from '../../app/devices'
+import { playClick } from '../../app/sound'
 import { Icon } from '../../app/icons'
 import { useFixtureState } from './useFixtureState'
 
@@ -12,12 +13,12 @@ export function DeviceControl({ fixture, compact = false }: { fixture: Controlla
   const s = useFixtureState(fixture)
   if (!s) return <p className="hint">Kein Gerät verbunden.</p>
 
-  if (s.kind === 'media') {
+  if (s.kind === 'media' || s.kind === 'outlet') {
     return (
-      <div className={`device-ctl media${s.on ? ' on' : ''}${compact ? ' compact' : ''}`}>
-        <button type="button" className="power" aria-pressed={s.on} onClick={() => control(fixture, { type: 'toggle' })} aria-label={s.on ? `${fixture.name} ausschalten` : `${fixture.name} einschalten`}>
+      <div className={`device-ctl ${s.kind}${s.on ? ' on' : ''}${compact ? ' compact' : ''}`}>
+        <button type="button" className="power" aria-pressed={s.on} onClick={() => press(fixture)} aria-label={s.on ? `${fixture.name} ausschalten` : `${fixture.name} einschalten`}>
           <Icon name="power" size={compact ? 18 : 22} />
-          {!compact && <span>{s.on ? 'Läuft' : 'Aus'}</span>}
+          {!compact && <span>{s.on ? (s.kind === 'media' ? 'Läuft' : 'An') : 'Aus'}</span>}
         </button>
       </div>
     )
@@ -27,7 +28,7 @@ export function DeviceControl({ fixture, compact = false }: { fixture: Controlla
     const dimmable = !('dimmable' in fixture) || fixture.dimmable !== false
     return (
       <div className={`device-ctl light${s.on ? ' on' : ''}${compact ? ' compact' : ''}`}>
-        <button type="button" className="power" aria-pressed={s.on} onClick={() => control(fixture, { type: 'toggle' })} aria-label={s.on ? `${fixture.name} ausschalten` : `${fixture.name} einschalten`}>
+        <button type="button" className="power" aria-pressed={s.on} onClick={() => press(fixture)} aria-label={s.on ? `${fixture.name} ausschalten` : `${fixture.name} einschalten`}>
           <Icon name="power" size={compact ? 18 : 22} />
           {!compact && <span>{s.on ? 'An' : 'Aus'}</span>}
         </button>
@@ -64,13 +65,19 @@ export function DeviceControl({ fixture, compact = false }: { fixture: Controlla
   return (
     <div className={`device-ctl cover${compact ? ' compact' : ''}`}>
       <div className="cover-btns" role="group" aria-label={`${fixture.name} fahren`}>
-        <button type="button" className={moving && s.target! > s.position ? 'on' : ''} onClick={() => control(fixture, { type: 'open' })} aria-label="Hochfahren" title="Hoch">
+        <button type="button" className={moving && s.target! > s.position ? 'on' : ''} onClick={() => {
+            control(fixture, { type: 'open' })
+            playClick('on')
+          }} aria-label="Hochfahren" title="Hoch">
           <Icon name="up" size={18} />
         </button>
         <button type="button" onClick={() => control(fixture, { type: 'stop' })} aria-label="Anhalten" title="Stopp" disabled={!moving && compact}>
           <Icon name="stop" size={14} />
         </button>
-        <button type="button" className={moving && s.target! < s.position ? 'on' : ''} onClick={() => control(fixture, { type: 'close' })} aria-label="Runterfahren" title="Runter">
+        <button type="button" className={moving && s.target! < s.position ? 'on' : ''} onClick={() => {
+            control(fixture, { type: 'close' })
+            playClick('off')
+          }} aria-label="Runterfahren" title="Runter">
           <Icon name="down" size={18} />
         </button>
       </div>

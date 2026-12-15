@@ -1,14 +1,16 @@
 import { Edges, RoundedBox } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { control, deviceState } from '../../app/devices'
-import { fixturePose } from '../../core/fixtures'
+import { deviceState, press } from '../../app/devices'
+import { pressCancel, pressEnd, pressStart } from '../../app/gestures'
+import type { Controllable } from '../../core/devices'
+import { fixturePose, isSwitch } from '../../core/fixtures'
 import * as THREE from 'three'
 import { furnitureParts, type Part } from '../../core/catalog'
 import { bounds, centroid, dist, pointInPolygon, wallPieces } from '../../core/geometry'
 import type { Fixture, Floor, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
 import type { Look3d, Selection } from '../../app/store'
-import { finishFor, floorKind, glowTexture, SLAT, tvTexture, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
+import { finishFor, floorKind, glowTexture, panelTexture, SLAT, tvTexture, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
 
 /**
  * Das Gebäude in 3D, direkt aus dem Datenmodell. Zwei Darstellungen:
@@ -26,9 +28,14 @@ const isClick = (e: ThreeEvent<MouseEvent>) => e.delta < 6
 export interface BuildingEvents {
   onRoom?: (room: Room, point: THREE.Vector3, e: ThreeEvent<MouseEvent>) => void
   onSelect?: (sel: Selection) => void
+  /** Optionen eines Geräts öffnen (Doppeltippen, langes Drücken) */
+  onDeviceOptions?: (floorId: string, id: string) => void
+  /** Hauszentrale öffnen (Hauspanel antippen) */
+  onHub?: () => void
 }
 
 interface Ctx extends BuildingEvents {
+  floorId: string
   look: Look3d
   selection: Selection | null
   rooms: Room[]
@@ -203,45 +210,184 @@ function TvScreen({ part, on }: { part: Part; on: boolean }) {
   )
 }
 
-/** Licht- bzw. Rollladenschalter an der Wand. Erstes Antippen wählt ihn aus (Steueranzeige), weiteres Antippen schaltet. */
+/**
+ * Bedienung eines Geräts in 3D wie im Plan: Tippen schaltet (Hauspanel: öffnet die Hauszentrale),
+ * Doppeltippen oder langes Drücken öffnet die Optionen. Drehen der Ansicht löst nichts aus.
+ */
+function useDeviceTap(item: Controllable, ctx: Ctx, panel = false) {
+  const down = useRef<{ x: number; y: number } | null>(null)
+  const tap = () => (panel ? ctx.onHub?.() : press(item))
+  const options = () => (panel ? ctx.onHub?.() : ctx.onDeviceOptions?.(ctx.floorId, item.id))
+  return {
+    onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      down.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY }
+      pressStart(options)
+    },
+    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+      const d = down.current
+      if (d && Math.hypot(e.nativeEvent.clientX - d.x, e.nativeEvent.clientY - d.y) > 6) {
+        down.current = null
+        pressCancel()
+      }
+    },
+    onPointerUp: (e: ThreeEvent<PointerEvent>) => {
+      const d = down.current
+      down.current = null
+      if (!d) return
+      e.stopPropagation()
+      if (Math.hypot(e.nativeEvent.clientX - d.x, e.nativeEvent.clientY - d.y) > 6) return pressCancel()
+      pressEnd(item.id, tap, options)
+    },
+    onPointerLeave: () => {
+      down.current = null
+      pressCancel()
+    },
+    // Der Klick soll nicht zum Raum dahinter durchgehen (Rundgang starten)
+    onClick: (e: ThreeEvent<MouseEvent>) => e.stopPropagation(),
+  }
+}
+
+let arrowGeo: { up: THREE.ShapeGeometry; down: THREE.ShapeGeometry } | null = null
+/** Kleine Pfeile auf den Rollladentasten */
+function arrows() {
+  if (arrowGeo) return arrowGeo
+  const tri = (dir: 1 | -1) => new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.009, -0.005 * dir), new THREE.Vector2(0.009, -0.005 * dir), new THREE.Vector2(0, 0.007 * dir)]))
+  arrowGeo = { up: tri(1), down: tri(-1) }
+  return arrowGeo
+}
+
+/** Wippe bzw. Taste, die sich gleitend in ihre Stellung neigt (echtes Umkippen beim Schalten) */
+function Rocker({ tilt, size, y = 0, f, arrow }: { tilt: number; size: [number, number]; y?: number; f: Finish; arrow?: 'up' | 'down' }) {
+  const g = useRef<THREE.Group>(null)
+  const shown = useRef(tilt)
+  useFrame((_, dt) => {
+    shown.current = approach(shown.current, tilt, 22, dt)
+    if (g.current) g.current.rotation.x = shown.current
+  })
+  return (
+    <group ref={g} position={[0, y, 0.013]}>
+      <RoundedBox args={[size[0], size[1], 0.01]} radius={0.003} smoothness={2} position={[0, 0, 0.004]}>
+        <Mat f={f} />
+      </RoundedBox>
+      {arrow && (
+        <mesh geometry={arrows()[arrow]} position={[0, 0, 0.0095]}>
+          <meshStandardMaterial color="#6d6a64" roughness={0.6} />
+        </mesh>
+      )}
+    </group>
+  )
+}
+
+/** Kontrollleuchte im Schalter */
+function Led({ y, color, on }: { y: number; color: string; on: boolean }) {
+  return (
+    <mesh position={[0, y, 0.0125]}>
+      <boxGeometry args={[0.012, 0.003, 0.002]} />
+      <meshStandardMaterial color="#222" emissive={color} emissiveIntensity={on ? 3 : 0} />
+    </mesh>
+  )
+}
+
+/** Größere, unsichtbare Trefferfläche für Finger */
+function HitArea({ w, h }: { w: number; h: number }) {
+  return (
+    <mesh position={[0, 0, 0.03]}>
+      <boxGeometry args={[w, h, 0.06]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+    </mesh>
+  )
+}
+
+/** Lichtschalter, Rollladenschalter (Tasten mit Pfeilen), Steckdose oder Hauspanel an der Wand */
 function SwitchModel({ fx, floor, ctx }: { fx: Fixture; floor: Floor; ctx: Ctx }) {
   const { point, normal } = fixturePose(floor, fx)
   const sel = ctx.selection?.kind === 'fixture' && ctx.selection.id === fx.id
   const st = deviceState(fx)
-  const lit = st?.kind === 'light' ? st.on : st?.kind === 'cover' ? st.target !== null : false
-  const plate: Finish = sel ? { color: SELECTED, roughness: 0.4 } : ctx.look === 'modern' ? { color: '#f6f4ef', roughness: 0.35 } : { color: CLAY.soft, roughness: 1 }
-  const rocker: Finish = ctx.look === 'modern' ? { color: '#fbfaf7', roughness: 0.3 } : { color: CLAY.soft, roughness: 1 }
-  const onClick = (e: ThreeEvent<MouseEvent>) => {
-    if (!isClick(e)) return
-    e.stopPropagation()
-    if (sel) control(fx, { type: 'toggle' })
-    else ctx.onSelect?.({ kind: 'fixture', id: fx.id })
+  const gestures = useDeviceTap(fx, ctx, fx.kind === 'panel')
+  const modern = ctx.look === 'modern'
+  const plate: Finish = sel ? { color: SELECTED, roughness: 0.4 } : modern ? { color: '#f6f4ef', roughness: 0.35 } : { color: CLAY.soft, roughness: 1 }
+  const rocker: Finish = modern ? { color: '#fbfaf7', roughness: 0.3 } : { color: CLAY.soft, roughness: 1 }
+  const pos: [number, number, number] = [point.x + normal.x * 0.002, floor.elevation + fx.mountHeight, point.y + normal.y * 0.002]
+  const rot: [number, number, number] = [0, Math.atan2(normal.x, normal.y), 0]
+
+  if (fx.kind === 'panel') {
+    return (
+      <group position={pos} rotation={rot} {...gestures}>
+        <RoundedBox args={[0.27, 0.185, 0.014]} radius={0.005} smoothness={3} position={[0, 0, 0.007]} castShadow>
+          <Mat f={sel ? { color: SELECTED, roughness: 0.4 } : { color: '#1d1f24', roughness: 0.35, metalness: 0.3 }} />
+        </RoundedBox>
+        <PanelScreen />
+        <HitArea w={0.36} h={0.27} />
+      </group>
+    )
   }
+
+  if (fx.kind === 'socket') {
+    const on = st?.kind === 'outlet' && st.on
+    return (
+      <group position={pos} rotation={rot} {...gestures}>
+        <RoundedBox args={[0.086, 0.086, 0.012]} radius={0.004} smoothness={2} position={[0, 0, 0.006]} castShadow>
+          <Mat f={plate} />
+        </RoundedBox>
+        <mesh position={[0, 0, 0.0125]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.027, 0.027, 0.003, 32]} />
+          <meshStandardMaterial color={modern ? '#e8e5df' : CLAY.base} roughness={0.5} />
+        </mesh>
+        {[-0.01, 0.01].map((x) => (
+          <mesh key={x} position={[x, 0, 0.0142]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.0028, 0.0028, 0.001, 12]} />
+            <meshStandardMaterial color="#2b2a28" roughness={0.8} />
+          </mesh>
+        ))}
+        <Led y={-0.034} color="#3ddc6a" on={on} />
+        <HitArea w={0.18} h={0.18} />
+      </group>
+    )
+  }
+
+  if (fx.kind === 'blind') {
+    const moving = st?.kind === 'cover' && st.target !== null ? (st.target > st.position ? 'up' : 'down') : null
+    // Die gedrückte Taste kippt in Fahrtrichtung und bleibt gedrückt, solange der Rollladen fährt
+    return (
+      <group position={pos} rotation={rot} {...gestures}>
+        <RoundedBox args={[0.1, 0.1, 0.012]} radius={0.004} smoothness={2} position={[0, 0, 0.006]} castShadow>
+          <Mat f={plate} />
+        </RoundedBox>
+        <Rocker tilt={moving === 'up' ? -0.22 : 0} size={[0.064, 0.032]} y={0.018} f={rocker} arrow="up" />
+        <Rocker tilt={moving === 'down' ? 0.22 : 0} size={[0.064, 0.032]} y={-0.018} f={rocker} arrow="down" />
+        <Led y={-0.042} color="#6fb4ff" on={moving !== null} />
+        <HitArea w={0.2} h={0.22} />
+      </group>
+    )
+  }
+
+  const on = st?.kind === 'light' && st.on
   return (
-    <group position={[point.x + normal.x * 0.002, floor.elevation + fx.mountHeight, point.y + normal.y * 0.002]} rotation={[0, Math.atan2(normal.x, normal.y), 0]} onClick={onClick}>
-      <mesh position={[0, 0, 0.006]} castShadow>
-        <boxGeometry args={[0.086, 0.086, 0.012]} />
+    <group position={pos} rotation={rot} {...gestures}>
+      <RoundedBox args={[0.1, 0.1, 0.012]} radius={0.004} smoothness={2} position={[0, 0, 0.006]} castShadow>
         <Mat f={plate} />
-      </mesh>
-      {fx.kind === 'blind' ? (
-        <>
-          <Box size={[0.056, 0.026, 0.008]} position={[0, 0.015, 0.016]} f={rocker} castShadow={false} />
-          <Box size={[0.056, 0.026, 0.008]} position={[0, -0.015, 0.016]} f={rocker} castShadow={false} />
-        </>
-      ) : (
-        <Box size={[0.058, 0.058, 0.008]} position={[0, 0, 0.016]} f={rocker} castShadow={false} />
-      )}
-      {/* Kontrollleuchte: warm bei Licht an, blau während der Rollladen fährt */}
-      <mesh position={[0, -0.034, 0.0125]}>
-        <boxGeometry args={[0.012, 0.003, 0.002]} />
-        <meshStandardMaterial color="#222" emissive={fx.kind === 'blind' ? '#6fb4ff' : '#ffb347'} emissiveIntensity={lit ? 3 : 0} />
-      </mesh>
-      {/* Größere, unsichtbare Trefferfläche für Finger */}
-      <mesh position={[0, 0, 0.03]}>
-        <boxGeometry args={[0.2, 0.22, 0.06]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
+      </RoundedBox>
+      {/* Wippe: an = oben gedrückt, aus = unten gedrückt */}
+      <Rocker tilt={on ? -0.16 : 0.16} size={[0.066, 0.066]} f={rocker} />
+      <Led y={-0.042} color="#ffb347" on={on} />
+      <HitArea w={0.2} h={0.22} />
     </group>
+  )
+}
+
+/** Bildschirm des Hauspanels, leuchtet sanft */
+function PanelScreen() {
+  const mat = useRef<THREE.MeshBasicMaterial>(null)
+  useFrame((state) => {
+    if (mat.current) mat.current.color.setScalar(0.92 + 0.08 * Math.sin(state.clock.elapsedTime * 1.3))
+  })
+  return (
+    <mesh position={[0, 0, 0.0145]}>
+      <planeGeometry args={[0.24, 0.16]} />
+      <meshBasicMaterial ref={mat} map={panelTexture()} toneMapped={false} />
+    </mesh>
   )
 }
 
@@ -402,18 +548,19 @@ function FurnitureModel({ item, elevation, ctx }: { item: Furniture; elevation: 
   const st = item.device ? deviceState(item) : undefined
   // Bildschirm = größte dunkle Fläche des Fernsehers
   const screen = st?.kind === 'media' ? parts.filter((p) => p.tone === 'dark' && p.kind === 'box').sort((a, b) => b.w * b.h - a.w * a.h)[0] : undefined
+  const gestures = useDeviceTap(item, ctx)
+  // Fernseher wie ein Schalter bedienen, andere Möbel antippen wählt sie aus
+  const events = st
+    ? gestures
+    : {
+        onClick: (e: ThreeEvent<MouseEvent>) => {
+          if (!isClick(e) || !ctx.onSelect) return
+          e.stopPropagation()
+          ctx.onSelect({ kind: 'furniture', id: item.id })
+        },
+      }
   return (
-    <group
-      position={[item.position.x, elevation, item.position.y]}
-      rotation={[0, (-item.rotation * Math.PI) / 180, 0]}
-      onClick={(e) => {
-        if (!isClick(e) || !ctx.onSelect) return
-        e.stopPropagation()
-        // Ausgewählter Fernseher: nochmal antippen schaltet ihn
-        if (sel && st?.kind === 'media') control(item, { type: 'toggle' })
-        else ctx.onSelect({ kind: 'furniture', id: item.id })
-      }}
-    >
+    <group position={[item.position.x, elevation, item.position.y]} rotation={[0, (-item.rotation * Math.PI) / 180, 0]} {...events}>
       {parts.map((p, i) => (
         <PartMesh key={i} part={p} shape={item.shape} index={i} selected={sel} modern={ctx.look === 'modern'} />
       ))}
@@ -443,7 +590,7 @@ export function FloorModel({
   lights: Map<string, number>
   shutters: Map<string, number>
 } & BuildingEvents) {
-  const ctx: Ctx = { look, selection, rooms: floor.rooms, shutters, ...events }
+  const ctx: Ctx = { floorId: floor.id, look, selection, rooms: floor.rooms, shutters, ...events }
   // Räume mit Lichtschalter haben eine steuerbare Leuchte; ohne Schalter brennt im Rundgang wie bisher ein Grundlicht
   const switched = new Set(floor.fixtures.flatMap((f) => (f.kind === 'switch' && f.roomId ? [f.roomId] : [])))
   const wallH = floor.walls.length ? Math.min(...floor.walls.map((w) => w.height)) : 2.5
@@ -466,7 +613,11 @@ export function FloorModel({
         .map((r) => (
           <RoomLamp key={`l${r.id}`} room={r} elevation={floor.elevation} height={floor.elevation + wallH} level={switched.has(r.id) ? (lights.get(r.id) ?? 0) : 1} walk={walk} />
         ))}
-      {!low && floor.fixtures.filter((f) => f.kind === 'switch' || f.kind === 'blind').map((f) => <SwitchModel key={f.id} fx={f} floor={floor} ctx={ctx} />)}
+      {floor.fixtures
+        .filter((f) => isSwitch(f) && (!low || f.mountHeight < LOW_WALL))
+        .map((f) => (
+          <SwitchModel key={f.id} fx={f} floor={floor} ctx={ctx} />
+        ))}
     </group>
   )
 }
