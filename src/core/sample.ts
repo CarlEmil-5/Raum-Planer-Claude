@@ -5,7 +5,7 @@ import { demoTv, isTvShape, type DeviceState } from './devices'
 import { createHome, newId, type Home } from './model'
 
 /** Stand der Vorlage. Erhöhen, wenn die Beispielwohnung neue Funktionen zeigt: gespeicherte Beispielwohnungen werden dann beim Öffnen erneuert. */
-export const SAMPLE_VERSION = 3
+export const SAMPLE_VERSION = 4
 
 /**
  * Beispielwohnung (ca. 75 m²) zum Ausprobieren: Wände, Räume, Türen, Fenster und Möbel.
@@ -38,7 +38,7 @@ export function createSampleHome(now = new Date()): Home {
     [0, 4.5],
   ]
   const outer = ring.map((p, i) => wall(p, ring[(i + 1) % ring.length], true))
-  const [wTop1, wTop2, , wEntry, wRightOffice, wBotOffice, wBotBath, wBotBed, wLeftBed, wLeftLiving] = outer
+  const [wTop1, wTop2, wRightKitchen, wEntry, wRightOffice, wBotOffice, wBotBath, wBotBed, wLeftBed, wLeftLiving] = outer
   const wKitchen = wall([6, 0], [6, 3])
   const wHallLiving = wall([6, 3], [6, 4.5])
   const wKitchenHall = wall([6, 3], [10, 3])
@@ -94,6 +94,16 @@ export function createSampleHome(now = new Date()): Home {
   sw('blind', wBotBed, 1.5, 3.5, 7.3)
   sw('blind', wBotBath, 1.75, 5.75, 7.3)
   sw('blind', wBotOffice, 2.05, 7.95, 7.3)
+  // Heizkörper, wo möglich unter den Fenstern
+  sw('heater', wTop1, 1.6, 1.6, 0.2)
+  sw('heater', wLeftLiving, 2.5, 0.2, 2.0)
+  sw('heater', wRightKitchen, 1.6, 9.8, 1.6)
+  sw('heater', wLeftBed, 0.6, 0.2, 6.9)
+  sw('heater', wRightBath, 2.2, 7.3, 6.7)
+  sw('heater', wRightOffice, 2.1, 9.8, 6.6)
+  // Klimaanlagen knapp unter der Decke im Wohnzimmer und im Schlafzimmer
+  sw('ac', wBedLiving, 1.8, 1.8, 4.3)
+  sw('ac', wBedLiving, 2.5, 2.5, 4.7)
   // Steckdosen auf 30 cm
   sw('socket', wTop1, 2.3, 2.3, 0.2)
   sw('socket', wLeftLiving, 0.6, 0.2, 3.9)
@@ -102,16 +112,6 @@ export function createSampleHome(now = new Date()): Home {
   sw('socket', wBotOffice, 0.4, 9.6, 7.3)
   // Hauspanel (Tablet) im Flur: öffnet die Hauszentrale
   sw('panel', wKitchenHall, 3.3, 9.3, 3.2)
-  // Heizkörper, wo möglich unter den Fenstern
-  sw('heater', wTop1, 1.6, 1.6, 0.2)
-  sw('heater', wLeftLiving, 2.5, 0.2, 2.0)
-  sw('heater', wKitchenHall, 1.0, 7.0, 2.8)
-  sw('heater', wLeftBed, 0.6, 0.2, 6.9)
-  sw('heater', wRightBath, 2.2, 7.3, 6.7)
-  sw('heater', wRightOffice, 2.1, 9.8, 6.6)
-  // Klimaanlagen knapp unter der Decke im Wohnzimmer und im Schlafzimmer
-  sw('ac', wBedLiving, 1.8, 1.8, 4.3)
-  sw('ac', wBedLiving, 2.5, 2.5, 4.7)
 
   const put = (catalogId: string, x: number, y: number, rotation = 0) => {
     const item = CATALOG.find((c) => c.id === catalogId)
