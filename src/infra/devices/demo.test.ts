@@ -55,6 +55,21 @@ describe('Demo-Geräte', () => {
     vi.useRealTimers()
   })
 
+  it('Heizung: Temperatur steigt in Echtzeit zur Solltemperatur und bleibt über einen Neustart', () => {
+    vi.useFakeTimers()
+    const store = memory()
+    const p = createDemoProvider(store)
+    p.send('climate.h', 'heater', { type: 'set_temperature', value: 19 })
+    expect(p.get('climate.h', 'heater')).toMatchObject({ on: true, target: 19, current: 17 })
+    vi.advanceTimersByTime(10_000)
+    const mid = p.get('climate.h', 'heater')
+    expect(mid.kind === 'heater' && mid.current).toBeCloseTo(18, 0)
+    vi.advanceTimersByTime(20_000)
+    expect(p.get('climate.h', 'heater')).toEqual({ kind: 'heater', on: true, target: 19, current: 19 })
+    expect(createDemoProvider(store).get('climate.h', 'heater')).toMatchObject({ on: true, target: 19 })
+    vi.useRealTimers()
+  })
+
   it('Vorbelegung der Beispielwohnung passt zu ihren Schaltern', () => {
     const names = new Set(createSampleHome().floors[0].fixtures.map((f) => f.name))
     for (const n of Object.keys(SAMPLE_DEVICE_STATES)) expect(names.has(n)).toBe(true)

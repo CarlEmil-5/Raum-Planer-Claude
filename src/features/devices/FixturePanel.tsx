@@ -1,5 +1,5 @@
 import { updateFixture } from '../../core/commands'
-import { describeState } from '../../core/devices'
+import { describeState, isActive } from '../../core/devices'
 import { demoDevice, fixturePose, isSwitch, MOUNT_HEIGHT, nearestWindow, SWITCH_KINDS, SWITCH_LABEL, windowsOfRoom, type SwitchKind } from '../../core/fixtures'
 import type { Fixture, Floor } from '../../core/model'
 import { providerLabel } from '../../app/devices'
@@ -9,7 +9,8 @@ import { useStore } from '../../app/store'
 import { DeviceControl } from './DeviceControl'
 import { useFixtureState } from './useFixtureState'
 
-const KIND_ICON: Record<SwitchKind, string> = { switch: 'bulb', blind: 'blind', socket: 'socket', panel: 'panel' }
+const KIND_ICON: Record<SwitchKind, string> = { switch: 'bulb', blind: 'blind', socket: 'socket', panel: 'panel', heater: 'heater', ac: 'ac' }
+const KIND_NOUN: Record<SwitchKind, string> = { switch: 'der Schalter', blind: 'der Schalter', socket: 'die Steckdose', panel: 'das Panel', heater: 'der Heizkörper', ac: 'die Klimaanlage' }
 
 /** Schalter ausgewählt: oben die kleine Steueranzeige, darunter Verwalten (Name, Art, Raum, Fenster, Höhe, Gerät). */
 export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fixture: Fixture; onDelete: () => void }) {
@@ -24,7 +25,8 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
     return w ? [w.id] : []
   }
   const room = floor.rooms.find((r) => r.id === f.roomId)
-  const lit = s?.kind === 'light' && s.on
+  const lit = s?.kind !== 'cover' && isActive(s)
+  const climate = kind === 'heater' || kind === 'ac'
 
   // Fensterliste mit Raumnamen, die Fenster des eigenen Raums zuerst
   const windowRoom = new Map<string, string>()
@@ -60,7 +62,7 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
           <>
             <DeviceControl fixture={f} />
             <button type="button" className="small options-btn" onClick={() => openSheet(floor.id, f.id)}>
-              <Icon name="clock" size={16} /> Timer und Zeitplan
+              <Icon name="clock" size={16} /> {climate ? 'Temperatur, Timer und Zeitplan' : 'Timer und Zeitplan'}
             </button>
           </>
         )}
@@ -129,7 +131,7 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
           {f.device && <code>{f.device.ref}</code>}
         </dd>
       </dl>
-      <p className="hint">Im Plan lässt sich {kind === 'panel' ? 'das Panel' : kind === 'socket' ? 'die Steckdose' : 'der Schalter'} entlang der Wand ziehen. Tippen schaltet, Doppeltippen oder langes Drücken öffnet die Optionen. Echte Geräte (z. B. Home Assistant) kommen über einen eigenen Adapter dazu, mit Zugriff nur auf die freigegebenen Geräte.</p>
+      <p className="hint">Im Plan lässt sich {KIND_NOUN[kind]} entlang der Wand ziehen. {climate ? 'Tippen öffnet den Drehregler für die Temperatur.' : 'Tippen schaltet, Doppeltippen oder langes Drücken öffnet die Optionen.'} Echte Geräte (z. B. Home Assistant) kommen über einen eigenen Adapter dazu, mit Zugriff nur auf die freigegebenen Geräte.</p>
       <button type="button" className="danger" onClick={onDelete}>
         <Icon name="trash" size={18} /> {SWITCH_LABEL[kind]} entfernen
       </button>

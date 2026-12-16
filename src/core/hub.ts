@@ -32,7 +32,7 @@ export function roomOfDevice(floor: Floor, item: Controllable): string | undefin
   return floor.rooms.find((r) => pointInPolygon(item.position, r.polygon))?.id
 }
 
-const ORDER: Record<DeviceKind, number> = { light: 0, cover: 1, outlet: 2, media: 3 }
+const ORDER: Record<DeviceKind, number> = { light: 0, cover: 1, heater: 2, ac: 3, outlet: 4, media: 5 }
 
 export function hubFloors(home: Home): HubFloor[] {
   return [...home.floors]

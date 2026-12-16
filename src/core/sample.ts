@@ -5,7 +5,7 @@ import { demoTv, isTvShape, type DeviceState } from './devices'
 import { createHome, newId, type Home } from './model'
 
 /** Stand der Vorlage. Erhöhen, wenn die Beispielwohnung neue Funktionen zeigt: gespeicherte Beispielwohnungen werden dann beim Öffnen erneuert. */
-export const SAMPLE_VERSION = 3
+export const SAMPLE_VERSION = 4
 
 /**
  * Beispielwohnung (ca. 75 m²) zum Ausprobieren: Wände, Räume, Türen, Fenster und Möbel.
@@ -38,7 +38,7 @@ export function createSampleHome(now = new Date()): Home {
     [0, 4.5],
   ]
   const outer = ring.map((p, i) => wall(p, ring[(i + 1) % ring.length], true))
-  const [wTop1, wTop2, , wEntry, , wBotOffice, wBotBath, wBotBed, , wLeftLiving] = outer
+  const [wTop1, wTop2, wRightKitchen, wEntry, wRightOffice, wBotOffice, wBotBath, wBotBed, wLeftBed, wLeftLiving] = outer
   const wKitchen = wall([6, 0], [6, 3])
   const wHallLiving = wall([6, 3], [6, 4.5])
   wall([6, 3], [10, 3])
@@ -47,7 +47,7 @@ export function createSampleHome(now = new Date()): Home {
   const wHallBath = wall([6, 4.5], [7.5, 4.5])
   const wHallOffice = wall([7.5, 4.5], [10, 4.5])
   wall([5, 4.5], [5, 7.5])
-  wall([7.5, 4.5], [7.5, 7.5])
+  const wRightBath = wall([7.5, 4.5], [7.5, 7.5])
 
   const door = (wallId: string, offset: number, width = 0.885) => run(addOpening(f, { wallId, kind: 'door', offset, width, height: 2.01, sill: 0 }))
   const win = (wallId: string, offset: number, width: number, sill = 0.9, height = 1.26) => run(addOpening(f, { wallId, kind: 'window', offset, width, height, sill }))
@@ -94,6 +94,16 @@ export function createSampleHome(now = new Date()): Home {
   sw('blind', wBotBed, 1.5, 3.5, 7.3)
   sw('blind', wBotBath, 1.75, 5.75, 7.3)
   sw('blind', wBotOffice, 2.05, 7.95, 7.3)
+  // Heizkörper, wo möglich unter den Fenstern
+  sw('heater', wTop1, 1.6, 1.6, 0.2)
+  sw('heater', wLeftLiving, 2.5, 0.2, 2.0)
+  sw('heater', wRightKitchen, 1.6, 9.8, 1.6)
+  sw('heater', wLeftBed, 0.6, 0.2, 6.9)
+  sw('heater', wRightBath, 2.2, 7.3, 6.7)
+  sw('heater', wRightOffice, 2.1, 9.8, 6.6)
+  // Klimaanlagen knapp unter der Decke im Wohnzimmer und im Schlafzimmer
+  sw('ac', wBedLiving, 1.8, 1.8, 4.3)
+  sw('ac', wBedLiving, 2.5, 2.5, 4.7)
   // Steckdosen auf 30 cm
   sw('socket', wTop1, 2.3, 2.3, 0.2)
   sw('socket', wLeftLiving, 0.6, 0.2, 3.9)
@@ -185,7 +195,8 @@ export function refreshSample(home: Home, now = new Date()): Home {
 
 /**
  * So steht die Beispielwohnung beim ersten Öffnen da: abends im Wohnzimmer und in der Küche Licht an,
- * im Schlafzimmer der Rollladen fast zu, im Arbeitszimmer halb, eine Steckdose im Wohnzimmer an. Gilt nur, solange die Geräte noch nie geschaltet wurden.
+ * im Schlafzimmer der Rollladen fast zu, im Arbeitszimmer halb, eine Steckdose im Wohnzimmer an.
+ * Die Heizung im Wohnzimmer heizt gerade auf, im Bad ist es schon warm. Gilt nur, solange die Geräte noch nie geschaltet wurden.
  */
 export const SAMPLE_DEVICE_STATES: Record<string, DeviceState> = {
   'Licht Wohnen & Essen': { kind: 'light', on: true, brightness: 75 },
@@ -194,4 +205,8 @@ export const SAMPLE_DEVICE_STATES: Record<string, DeviceState> = {
   'Rollladen Schlafzimmer': { kind: 'cover', position: 20, target: null },
   'Rollladen Arbeitszimmer': { kind: 'cover', position: 55, target: null },
   'Steckdose Wohnen & Essen': { kind: 'outlet', on: true },
+  'Heizung Wohnen & Essen': { kind: 'heater', on: true, target: 21, current: 19.2 },
+  'Heizung Wohnen & Essen 2': { kind: 'heater', on: true, target: 21, current: 19.4 },
+  'Heizung Bad': { kind: 'heater', on: true, target: 23, current: 23 },
+  'Heizung Schlafzimmer': { kind: 'heater', on: false, target: 18, current: 17 },
 }

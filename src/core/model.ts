@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
  */
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() })
 export type Vec2 = z.infer<typeof Vec2>
@@ -81,8 +81,8 @@ export const Furniture = z.object({
 })
 export type Furniture = z.infer<typeof Furniture>
 
-/** panel = Hauspanel (Tablet an der Wand), öffnet die Hauszentrale */
-export const FixtureKind = z.enum(['switch', 'socket', 'light_outlet', 'blind', 'network', 'panel'])
+/** panel = Hauspanel (Tablet an der Wand), öffnet die Hauszentrale; heater = Heizkörper mit Thermostat; ac = Klimaanlage (Wandgerät) */
+export const FixtureKind = z.enum(['switch', 'socket', 'light_outlet', 'blind', 'network', 'panel', 'heater', 'ac'])
 export type FixtureKind = z.infer<typeof FixtureKind>
 
 

@@ -101,7 +101,7 @@ export function App() {
           <HeroArt />
         </div>
         <h1>Dein Zuhause, maßgenau in 2D und 3D</h1>
-        <p>Grundriss zeichnen, Türen, Fenster und Möbel einplanen und alles als Ton-Modell von allen Seiten ansehen. Licht, Rollläden und Fernseher steuerst du direkt im Plan und in 3D.</p>
+        <p>Grundriss zeichnen, Türen, Fenster und Möbel einplanen und alles als Ton-Modell von allen Seiten ansehen. Licht, Rollläden, Heizung, Klimaanlage und Fernseher steuerst du direkt im Plan und in 3D.</p>
         <div className="row center">
           <button type="button" className="primary" onClick={() => s.newSampleHome()}>
             Beispielwohnung ansehen

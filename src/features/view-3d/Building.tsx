@@ -3,7 +3,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { deviceState, press } from '../../app/devices'
 import { pressCancel, pressEnd, pressStart } from '../../app/gestures'
-import type { Controllable } from '../../core/devices'
+import { isClimate, TEMP_RANGE, tapOpensOptions, type ClimateState, type Controllable } from '../../core/devices'
 import { fixturePose, isSwitch } from '../../core/fixtures'
 import * as THREE from 'three'
 import { furnitureParts, type Part } from '../../core/catalog'
@@ -211,13 +211,14 @@ function TvScreen({ part, on }: { part: Part; on: boolean }) {
 }
 
 /**
- * Bedienung eines Geräts in 3D wie im Plan: Tippen schaltet (Hauspanel: öffnet die Hauszentrale),
- * Doppeltippen oder langes Drücken öffnet die Optionen. Drehen der Ansicht löst nichts aus.
+ * Bedienung eines Geräts in 3D wie im Plan: Tippen schaltet (Hauspanel: öffnet die Hauszentrale,
+ * Heizung und Klimaanlage: öffnen den Drehregler), Doppeltippen oder langes Drücken öffnet die Optionen.
+ * Drehen der Ansicht löst nichts aus.
  */
 function useDeviceTap(item: Controllable, ctx: Ctx, panel = false) {
   const down = useRef<{ x: number; y: number } | null>(null)
-  const tap = () => (panel ? ctx.onHub?.() : press(item))
   const options = () => (panel ? ctx.onHub?.() : ctx.onDeviceOptions?.(ctx.floorId, item.id))
+  const tap = () => (panel ? ctx.onHub?.() : tapOpensOptions(item) ? options() : press(item))
   return {
     onPointerDown: (e: ThreeEvent<PointerEvent>) => {
       if (e.button !== 0) return
@@ -363,6 +364,22 @@ function SwitchModel({ fx, floor, ctx }: { fx: Fixture; floor: Floor; ctx: Ctx }
     )
   }
 
+  if (fx.kind === 'heater') {
+    return (
+      <group position={pos} rotation={rot} {...gestures}>
+        <HeaterModel st={isClimate(st) ? st : undefined} sel={sel} modern={modern} />
+      </group>
+    )
+  }
+
+  if (fx.kind === 'ac') {
+    return (
+      <group position={pos} rotation={rot} {...gestures}>
+        <AcModel st={isClimate(st) ? st : undefined} sel={sel} modern={modern} />
+      </group>
+    )
+  }
+
   const on = st?.kind === 'light' && st.on
   return (
     <group position={pos} rotation={rot} {...gestures}>
@@ -374,6 +391,125 @@ function SwitchModel({ fx, floor, ctx }: { fx: Fixture; floor: Floor; ctx: Ctx }
       <Led y={-0.042} color="#ffb347" on={on} />
       <HitArea w={0.2} h={0.22} />
     </group>
+  )
+}
+
+const HEAT_GLOW = new THREE.Color('#ff6a2a')
+
+/** Drehung des Thermostatkopfs bzw. Anzeige je nach Solltemperatur: ganzer Bereich = 3/4 Umdrehung */
+const knobAngle = (st: ClimateState | undefined) => {
+  if (!st) return 0
+  const r = TEMP_RANGE[st.kind]
+  return ((st.target - r.min) / (r.max - r.min)) * Math.PI * 1.5
+}
+
+/**
+ * Heizkörper (Planheizkörper, 80 × 60 cm) mit Thermostatkopf rechts unten.
+ * Eingeschaltet glüht die Front sanft warm, der Drehregler dreht sich mit der Solltemperatur.
+ */
+function HeaterModel({ st, sel, modern }: { st: ClimateState | undefined; sel: boolean; modern: boolean }) {
+  const body = useRef<THREE.MeshStandardMaterial>(null)
+  const knob = useRef<THREE.Group>(null)
+  const warm = useRef(st?.on ? 1 : 0)
+  const turn = useRef(knobAngle(st))
+  useFrame((_, dt) => {
+    warm.current = approach(warm.current, st?.on ? 1 : 0, 2, dt)
+    turn.current = approach(turn.current, knobAngle(st), 10, dt)
+    if (body.current) {
+      body.current.emissive.copy(HEAT_GLOW)
+      body.current.emissiveIntensity = 0.22 * warm.current
+    }
+    if (knob.current) knob.current.rotation.x = turn.current
+  })
+  const W = 0.8
+  const H = 0.6
+  const D = 0.07
+  const z = 0.045
+  const color = sel ? SELECTED : modern ? '#f7f6f2' : CLAY.soft
+  return (
+    <>
+      <RoundedBox args={[W, H, D]} radius={0.01} smoothness={2} position={[0, 0, z + D / 2]} castShadow>
+        <meshStandardMaterial ref={body} color={color} roughness={modern ? 0.4 : 1} />
+      </RoundedBox>
+      {/* Feine Querrillen der Front */}
+      {[-0.2, -0.1, 0, 0.1, 0.2].map((y) => (
+        <mesh key={y} position={[0, y, z + D + 0.0005]}>
+          <planeGeometry args={[W - 0.04, 0.004]} />
+          <meshStandardMaterial color={modern ? '#e2dfd8' : CLAY.base} roughness={0.8} />
+        </mesh>
+      ))}
+      {/* Konsolen zur Wand */}
+      {[-W / 2 + 0.1, W / 2 - 0.1].map((x) => (
+        <mesh key={x} position={[x, H / 2 - 0.08, z / 2]}>
+          <boxGeometry args={[0.03, 0.03, z]} />
+          <meshStandardMaterial color="#b9b5ad" roughness={0.6} />
+        </mesh>
+      ))}
+      {/* Ventil und Thermostatkopf (Drehregler), seitlich nach rechts */}
+      <group position={[W / 2 + 0.02, -H / 2 + 0.07, z + D / 2]}>
+        <mesh rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.012, 0.012, 0.04, 16]} />
+          <meshStandardMaterial color="#c9c5bd" metalness={0.5} roughness={0.35} />
+        </mesh>
+        <group ref={knob} position={[0.055, 0, 0]}>
+          <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.027, 0.029, 0.065, 24]} />
+            <meshStandardMaterial color={sel ? SELECTED : '#fbfaf7'} roughness={0.35} />
+          </mesh>
+          {/* Markierung, an der man das Drehen sieht */}
+          <mesh position={[0, 0.028, 0]}>
+            <boxGeometry args={[0.05, 0.004, 0.006]} />
+            <meshStandardMaterial color="#e8692c" emissive="#e8692c" emissiveIntensity={st?.on ? 0.8 : 0} />
+          </mesh>
+        </group>
+      </group>
+      <group position={[0.06, -0.03, 0]}>
+        <HitArea w={W + 0.25} h={H + 0.1} />
+      </group>
+    </>
+  )
+}
+
+/**
+ * Klimaanlage (Wandgerät, 90 cm breit) knapp unter der Decke. Eingeschaltet öffnet sich die Luftklappe
+ * und die Anzeige leuchtet blau.
+ */
+function AcModel({ st, sel, modern }: { st: ClimateState | undefined; sel: boolean; modern: boolean }) {
+  const flap = useRef<THREE.Group>(null)
+  const open = useRef(st?.on ? 1 : 0)
+  useFrame((_, dt) => {
+    open.current = approach(open.current, st?.on ? 1 : 0, 3, dt)
+    if (flap.current) flap.current.rotation.x = 0.9 * open.current
+  })
+  const W = 0.9
+  const H = 0.28
+  const D = 0.2
+  const color = sel ? SELECTED : modern ? '#fbfbf9' : CLAY.soft
+  return (
+    <>
+      <RoundedBox args={[W, H, D]} radius={0.03} smoothness={3} position={[0, 0, D / 2]} castShadow>
+        <meshStandardMaterial color={color} roughness={modern ? 0.35 : 1} />
+      </RoundedBox>
+      {/* Luftauslass unten */}
+      <mesh position={[0, -H / 2 + 0.002, D - 0.06]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[W - 0.1, 0.06]} />
+        <meshStandardMaterial color="#3b3d42" roughness={0.9} side={THREE.DoubleSide} />
+      </mesh>
+      <group ref={flap} position={[0, -H / 2 + 0.005, D - 0.005]}>
+        <mesh position={[0, -0.03, 0]}>
+          <boxGeometry args={[W - 0.1, 0.06, 0.006]} />
+          <meshStandardMaterial color={color} roughness={0.4} />
+        </mesh>
+      </group>
+      {/* Anzeige mit Kontrollleuchte */}
+      <mesh position={[W / 2 - 0.12, -0.03, D + 0.001]}>
+        <planeGeometry args={[0.07, 0.025]} />
+        <meshStandardMaterial color="#222" emissive="#5ab4ff" emissiveIntensity={st?.on ? 2.2 : 0} />
+      </mesh>
+      <group position={[0, 0, 0.12]}>
+        <HitArea w={W + 0.1} h={H + 0.1} />
+      </group>
+    </>
   )
 }
 

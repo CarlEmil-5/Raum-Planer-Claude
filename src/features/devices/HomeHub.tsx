@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { switchAll } from '../../app/devices'
+import { deviceState, setTemperatureAll, switchAll, switchClimateAll, useDeviceVersion } from '../../app/devices'
 import { Icon } from '../../app/icons'
 import { useHome, useStore } from '../../app/store'
-import { describeState, isActive } from '../../core/devices'
-import { hubFloors, type HubDevice } from '../../core/hub'
+import { describeState, formatTemp, isActive, isClimateKind, summarizeClimate, TEMP_RANGE } from '../../core/devices'
+import { hubFloors, type HubDevice, type HubRoom } from '../../core/hub'
 import { DeviceControl } from './DeviceControl'
 import { deviceIcon } from './deviceIcon'
 import { useFixtureState } from './useFixtureState'
@@ -13,7 +13,7 @@ function HubRow({ d }: { d: HubDevice }) {
   const s = useFixtureState(d.item)
   const lit = d.kind !== 'cover' && isActive(s)
   return (
-    <li className={lit ? 'lit' : ''}>
+    <li className={`${d.kind}${lit ? ' lit' : ''}`}>
       <button type="button" className="sw-name" onClick={() => open(d.floorId, d.item.id)} title="Optionen: Timer und Zeitplan">
         <Icon name={deviceIcon(d.item)} size={18} />
         <span>
@@ -23,6 +23,47 @@ function HubRow({ d }: { d: HubDevice }) {
       </button>
       <DeviceControl fixture={d.item} compact />
     </li>
+  )
+}
+
+/**
+ * Raumklima: Temperatur für den ganzen Raum. Plus und Minus setzen die Solltemperatur aller Heizkörper
+ * und Klimaanlagen im Raum gemeinsam, der Schalter schaltet sie zusammen ein oder aus.
+ */
+function RoomClimate({ room }: { room: HubRoom }) {
+  useDeviceVersion()
+  const items = room.devices.filter((d) => isClimateKind(d.kind)).map((d) => d.item)
+  const sum = summarizeClimate(items.map(deviceState))
+  if (!sum) return null
+  const kinds = new Set(room.devices.filter((d) => isClimateKind(d.kind)).map((d) => d.kind))
+  // Schrittweite und Grenzen: bei Heizung und Klimaanlage im selben Raum der gemeinsame Bereich
+  const ranges = [...kinds].map((k) => TEMP_RANGE[k as 'heater' | 'ac'])
+  const min = Math.max(...ranges.map((r) => r.min))
+  const max = Math.min(...ranges.map((r) => r.max))
+  const nudge = (d: number) => setTemperatureAll(items, Math.min(max, Math.max(min, sum.target + d)))
+  const status = sum.heating ? 'heizt' : sum.cooling ? 'kühlt' : sum.on ? 'hält' : 'aus'
+  return (
+    <div className={`room-climate${sum.on ? ' on' : ''}${sum.heating ? ' heating' : ''}${sum.cooling ? ' cooling' : ''}`} role="group" aria-label={`Raumklima ${room.name}`}>
+      <span className="rc-now">
+        <Icon name="thermo" size={18} />
+        <span>
+          <strong>{formatTemp(sum.current, false)}</strong>
+          <small>{status}</small>
+        </span>
+      </span>
+      <button type="button" className="step" onClick={() => nudge(-0.5)} aria-label={`${room.name} kälter`}>
+        <Icon name="minus" size={16} />
+      </button>
+      <span className="temp" aria-live="polite" title="Solltemperatur für den ganzen Raum">
+        {sum.on ? formatTemp(sum.target, false) : 'Aus'}
+      </span>
+      <button type="button" className="step" onClick={() => nudge(0.5)} aria-label={`${room.name} wärmer`}>
+        <Icon name="plus" size={16} />
+      </button>
+      <button type="button" className="power" aria-pressed={sum.on} onClick={() => switchClimateAll(items, sum.on ? 'off' : 'on')} aria-label={sum.on ? `Klima ${room.name} ausschalten` : `Klima ${room.name} einschalten`}>
+        <Icon name="power" size={18} />
+      </button>
+    </div>
   )
 }
 
@@ -75,12 +116,21 @@ export function HomeHub() {
           <button type="button" onClick={all(['cover'], 'off')}>
             <Icon name="down" size={18} /> Rollläden runter
           </button>
-          <button type="button" className="danger-soft" onClick={all(['light', 'outlet', 'media'], 'off')}>
+          <button type="button" onClick={all(['heater'], 'on')}>
+            <Icon name="heater" size={18} /> Heizungen an
+          </button>
+          <button type="button" onClick={all(['heater'], 'off')}>
+            <Icon name="heater" size={18} /> Heizungen aus
+          </button>
+          <button type="button" onClick={all(['ac'], 'off')}>
+            <Icon name="ac" size={18} /> Klimaanlagen aus
+          </button>
+          <button type="button" className="danger-soft" onClick={all(['light', 'outlet', 'media', 'heater', 'ac'], 'off')}>
             <Icon name="power" size={18} /> Alles aus
           </button>
         </div>
 
-        {floors.length === 0 && <p className="hint">Noch keine Geräte. Mit dem Werkzeug „Schalter“ Licht, Rollladen oder Steckdose auf eine Wand setzen.</p>}
+        {floors.length === 0 && <p className="hint">Noch keine Geräte. Mit dem Werkzeug „Schalter“ Licht, Rollladen, Steckdose, Heizung oder Klimaanlage auf eine Wand setzen.</p>}
         {floors.map((f) => (
           <div key={f.id} className="hub-floor">
             {home.floors.length > 1 && <h3>{f.name}</h3>}
@@ -88,6 +138,7 @@ export function HomeHub() {
               {f.rooms.map((r) => (
                 <section key={r.id || 'none'} className="hub-room switches">
                   <h4>{r.name}</h4>
+                  <RoomClimate room={r} />
                   <ul>
                     {r.devices.map((d) => (
                       <HubRow key={d.item.id} d={d} />
@@ -98,7 +149,7 @@ export function HomeHub() {
             </div>
           </div>
         ))}
-        <p className="hint">Gerätenamen antippen öffnet Timer und Zeitplan.</p>
+        <p className="hint">Gerätenamen antippen öffnet Timer und Zeitplan, bei Heizung und Klimaanlage auch den Drehregler. Die Raumtemperatur oben in jedem Raum stellt alle Heizkörper und Klimaanlagen des Raums gemeinsam.</p>
       </section>
     </div>
   )

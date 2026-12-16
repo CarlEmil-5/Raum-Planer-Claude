@@ -3,7 +3,7 @@ import { cancelTimer, startTimer, useTimer } from '../../app/automation'
 import { Icon } from '../../app/icons'
 import { useHome, useStore } from '../../app/store'
 import { updateFixture, updateFurniture } from '../../core/commands'
-import { actionLabel, describeState, deviceKindOf, isFixture, timerTarget, type Controllable } from '../../core/devices'
+import { actionLabel, describeState, deviceKindOf, isActive, isFixture, timerTarget, type Controllable } from '../../core/devices'
 import { roomOfDevice } from '../../core/hub'
 import type { Floor, ScheduleEntry } from '../../core/model'
 import { describeDays, formatCountdown, newScheduleEntry, WEEKDAYS } from '../../core/schedule'
@@ -54,7 +54,7 @@ function SheetBody({ floor, item, onClose }: { floor: Floor; item: Controllable;
   const schedule = item.schedule ?? []
   const setEntry = (id: string, patch: Partial<ScheduleEntry>) => update({ schedule: schedule.map((e) => (e.id === id ? { ...e, ...patch } : e)) })
   const to = s ? timerTarget(s) : 'off'
-  const active = (s?.kind === 'light' || s?.kind === 'media' || s?.kind === 'outlet') && s.on
+  const active = s?.kind !== 'cover' && isActive(s)
 
   return (
     <>
