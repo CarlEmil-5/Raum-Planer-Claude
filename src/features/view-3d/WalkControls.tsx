@@ -10,7 +10,7 @@ export interface Pose {
   heading: number
 }
 
-const EYE = 1.62
+export const EYE = 1.62
 const SPEED = 1.5
 const TURN = 1.9
 
@@ -53,10 +53,14 @@ export function WalkControls({
     const aspect = size.width / Math.max(1, size.height)
     const forWidth = (2 * Math.atan(Math.tan((85 * Math.PI) / 360) / aspect) * 180) / Math.PI
     cam.fov = Math.min(100, Math.max(68, forWidth))
-    cam.near = 0.05
+    const prevFar = cam.far
+    cam.near = 0.1
+    // Innen reicht der Blick nicht weit; ein enger Tiefenbereich verhindert Flackern naher Flächen
+    cam.far = 150
     cam.updateProjectionMatrix()
     return () => {
       cam.fov = prevFov
+      cam.far = prevFar
       cam.updateProjectionMatrix()
     }
   }, [get, size])
@@ -77,6 +81,7 @@ export function WalkControls({
       drag.x = e.clientX
       drag.y = e.clientY
       if (fly.current) fly.current = null
+      input.stopFacing()
     }
     const up = (e: PointerEvent) => {
       if (drag?.id === e.pointerId) drag = null
@@ -107,7 +112,7 @@ export function WalkControls({
       window.removeEventListener('keyup', ku)
       window.removeEventListener('blur', blur)
     }
-  }, [gl])
+  }, [gl, input])
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
@@ -115,15 +120,24 @@ export function WalkControls({
     const inp = input
     let fwd = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0) + inp.stick.y
     let side = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0) + inp.stick.x
-    heading.current -= ((k.has('arrowright') || k.has('e') ? 1 : 0) - (k.has('arrowleft') || k.has('q') ? 1 : 0)) * TURN * dt
-    if (fwd || side) {
+    const turn = (k.has('arrowright') || k.has('e') ? 1 : 0) - (k.has('arrowleft') || k.has('q') ? 1 : 0)
+    heading.current -= turn * TURN * dt
+    const jump = inp.takeJump()
+    if (jump) {
+      // Versetzen: neuer Standplatz und Blick, ohne Flug
+      pos.current = { ...jump.pos }
+      heading.current = jump.heading
+      pitch.current = jump.pitch
+      fly.current = null
+    }
+    if (fwd || side || turn) {
       inp.walkTo(null)
     } else if (inp.target) {
       // Zum angetippten Punkt laufen und dabei dorthin schauen
       const dx = inp.target.x - pos.current.x
       const dy = inp.target.y - pos.current.y
       const d = Math.hypot(dx, dy)
-      if (d < 0.08) inp.walkTo(null)
+      if (d < 0.08) inp.arrive()
       else {
         const want = Math.atan2(dx, dy)
         let diff = want - heading.current
@@ -132,6 +146,14 @@ export function WalkControls({
         fwd = Math.min(1, d / 0.6)
         side = 0
       }
+    }
+    if (!inp.target && inp.face) {
+      // Angekommen: zum Ziel (Hauspanel) drehen und den Blick leicht senken
+      let diff = inp.face.heading - heading.current
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+      heading.current += diff * Math.min(1, dt * 6)
+      pitch.current += (inp.face.pitch - pitch.current) * Math.min(1, dt * 6)
+      if (Math.abs(diff) < 0.01 && Math.abs(inp.face.pitch - pitch.current) < 0.01) inp.stopFacing()
     }
     const len = Math.hypot(fwd, side)
     if (len > 1) {
@@ -149,7 +171,7 @@ export function WalkControls({
       const before = pos.current
       pos.current = collide(before, next, segments)
       // Steckt man beim Auto-Laufen fest, Ziel aufgeben
-      if (inp.target && Math.hypot(pos.current.x - before.x, pos.current.y - before.y) < 1e-4) inp.walkTo(null)
+      if (inp.target && Math.hypot(pos.current.x - before.x, pos.current.y - before.y) < 1e-4) inp.arrive()
     }
 
     // Kamera: Blick nach (sin h, cos h) im Plan → in three: rotation.y = h + π

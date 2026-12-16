@@ -141,7 +141,7 @@ function RoomLamp({ room, elevation, height, level, walk }: { room: Room; elevat
         <cylinderGeometry args={[0.18, 0.2, 0.05, 32]} />
         <meshStandardMaterial ref={lampMat} color="#ecebe8" emissive="#ffe6c4" emissiveIntensity={0} roughness={0.6} />
       </mesh>
-      <mesh ref={pool} position={[c.x, elevation + 0.012, c.y]} rotation={[-Math.PI / 2, 0, 0]} scale={[(b.max.x - b.min.x) * 0.95, (b.max.y - b.min.y) * 0.95, 1]} renderOrder={2}>
+      <mesh ref={pool} position={[c.x, elevation + 0.02, c.y]} rotation={[-Math.PI / 2, 0, 0]} scale={[(b.max.x - b.min.x) * 0.95, (b.max.y - b.min.y) * 0.95, 1]} renderOrder={2}>
         <planeGeometry args={[1, 1]} />
         <meshBasicMaterial ref={poolMat} map={glowTexture()} color="#ffad42" transparent opacity={0} depthWrite={false} toneMapped={false} />
       </mesh>
@@ -421,8 +421,8 @@ function WindowModel({ o, t, cut }: { o: Opening; t: number; cut: number }) {
         <boxGeometry args={[o.width - 2 * fw, h - 2 * fw, 0.01]} />
         <meshPhysicalMaterial color={SURFACES.glass.color} roughness={0.02} metalness={0} transparent opacity={0.16} envMapIntensity={1.5} />
       </mesh>
-      {/* Fensterbank innen und außen */}
-      {o.sill > 0.05 && <Box size={[o.width + 0.08, 0.025, t + 0.1]} position={[o.offset, y0 - 0.0125, 0]} f={SURFACES.baseboard} />}
+      {/* Fensterbank innen und außen, 2 mm über der Mauerkrone, damit beide Flächen nicht flackern */}
+      {o.sill > 0.05 && <Box size={[o.width + 0.08, 0.025, t + 0.1]} position={[o.offset, y0 - 0.0105, 0]} f={SURFACES.baseboard} />}
     </group>
   )
 }

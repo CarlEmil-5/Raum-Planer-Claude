@@ -214,6 +214,17 @@ button.label3d span { color: var(--accent); margin-left: 2px; }
 .minimap .mm-wall { stroke: var(--wall); stroke-linecap: square; pointer-events: none; }
 .minimap .mm-cone { fill: color-mix(in srgb, var(--accent) 35%, transparent); pointer-events: none; }
 .minimap .mm-me { fill: var(--accent); stroke: #fff; stroke-width: .07; pointer-events: none; }
+.minimap .mm-panel { cursor: pointer; }
+.minimap .mm-panel rect { fill: #1d1f24; stroke: var(--accent); stroke-width: .07; }
+.minimap .mm-panel:hover rect { fill: var(--accent); }
+.minimap .mm-panel .mm-panel-hit { fill: transparent; }
+/* Hinweis im Rundgang, wenn man vor dem Hauspanel steht: öffnet dieselbe Hauszentrale wie der feste Button */
+.panel-prompt { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 18px 8px 14px; border-radius: 999px; border: 0; background: var(--accent); color: #fff; font-weight: 650; font-size: 15px; box-shadow: 0 6px 22px rgb(0 0 0 / .25); cursor: pointer; animation: panel-prompt-in .25s ease-out; }
+.panel-prompt .icon { color: #fff; }
+.panel-prompt span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.panel-prompt small { font-weight: 500; font-size: 12px; opacity: .85; }
+@keyframes panel-prompt-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .panel-prompt { animation: none; } }
 .joystick { position: absolute; left: 18px; bottom: 18px; width: 120px; height: 120px; border-radius: 50%; background: color-mix(in srgb, var(--panel) 45%, transparent); border: 1px solid color-mix(in srgb, #fff 55%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: var(--shadow); touch-action: none; display: grid; place-items: center; }
 .joystick .knob { width: 52px; height: 52px; border-radius: 50%; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 3px 10px rgb(0 0 0 / .22); pointer-events: none; }
 @media (pointer: fine) { .joystick { display: none; } }
