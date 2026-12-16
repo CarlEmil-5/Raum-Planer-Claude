@@ -27,7 +27,8 @@ infra/     (Speicherung lokal und verschlüsselt, Konten, später Server-Sync, H
 
 - Möbel bestehen aus einfachen Körpern (`furnitureParts` in `src/core/catalog.ts`). Daraus entstehen das Symbol im Plan (Draufsicht), das Vorschaubild in der Bibliothek und das 3D-Modell. So passen alle drei immer zusammen.
 - Passt-Prüfung (`src/core/fit.ts`): rein rechnerisch aus der Etage abgeleitet, nichts davon wird gespeichert. Rechtecke werden mit dem Trennachsen-Test verglichen, die Erreichbarkeit über ein 10-cm-Raster mit Flutfüllung ab der Haustür. Das Ergebnis wird je Etagen-Objekt zwischengespeichert, weil Etagen unveränderlich sind.
-- Rundgang (`src/core/walk.ts`): Kollision als Kreis gegen Wandstrecken, siehe ADR 0005.
+- Rundgang (`src/core/walk.ts`): Kollision als Kreis gegen Wandstrecken, siehe ADR 0005. Hauspanels haben einen Standplatz (`panelSpots`); steht man davor (`panelInReach`), öffnet ein Hinweis-Button dieselbe Hauszentrale wie der feste Button. In der Mini-Karte führt ein Tipp aufs Panel dorthin.
+- Flackern vermeiden (Z-Fighting): Möbelteile dürfen keine deckungsgleichen, gleich ausgerichteten Flächen haben. `separateCoplanar` rückt solche Flächen um 2 mm auseinander, ein Test prüft alle Möbel der Bibliothek (`src/core/zfight.ts`). Die Kamera nutzt einen engen Tiefenbereich (near 10 cm).
 - Schalter (`src/core/fixtures.ts`, `src/core/devices.ts`): Lage, Raum und Fenster gehören zum Plan und laufen als Befehle; der Gerätezustand (an, Helligkeit, Rollladenstellung) gehört dem Gerät und läuft über einen `DeviceProvider` (`src/infra/devices`), siehe ADR 0006.
 - Wände mit Türen und Fenstern zerlegt `wallPieces` in massive Quader (Wandstücke, Brüstung, Sturz). Das ist einfacher und robuster als boolesche Operationen und läuft flüssig auf dem iPhone.
 - Eckpunkte verschiebt `moveVertexInFloor`: Wandenden und Raumecken am selben Punkt wandern gemeinsam, Öffnungen bleiben in ihrer Wand.

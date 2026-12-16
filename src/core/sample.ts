@@ -41,7 +41,7 @@ export function createSampleHome(now = new Date()): Home {
   const [wTop1, wTop2, wRightKitchen, wEntry, wRightOffice, wBotOffice, wBotBath, wBotBed, wLeftBed, wLeftLiving] = outer
   const wKitchen = wall([6, 0], [6, 3])
   const wHallLiving = wall([6, 3], [6, 4.5])
-  const wKitchenHall = wall([6, 3], [10, 3])
+  wall([6, 3], [10, 3])
   const wBedLiving = wall([0, 4.5], [5, 4.5])
   wall([5, 4.5], [6, 4.5])
   const wHallBath = wall([6, 4.5], [7.5, 4.5])
@@ -110,8 +110,9 @@ export function createSampleHome(now = new Date()): Home {
   sw('socket', wKitchen, 2.5, 6.2, 2.5)
   sw('socket', wBedLiving, 2.0, 2.0, 4.7)
   sw('socket', wBotOffice, 0.4, 9.6, 7.3)
-  // Hauspanel (Tablet) im Flur: öffnet die Hauszentrale
-  sw('panel', wKitchenHall, 3.3, 9.3, 3.2)
+  // Hauspanel (Tablet) im Flur zwischen Bad- und Arbeitszimmertür: öffnet die Hauszentrale.
+  // Liegt so, dass man es sieht, sobald man den Flur betritt
+  sw('panel', wHallOffice, 0.2, 7.7, 4.3)
 
   const put = (catalogId: string, x: number, y: number, rotation = 0) => {
     const item = CATALOG.find((c) => c.id === catalogId)

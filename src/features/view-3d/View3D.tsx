@@ -6,13 +6,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { bounds, centroid } from '../../core/geometry'
 import type { Floor, Home, Room } from '../../core/model'
-import { roomAt, solidSegments, spawnPoint } from '../../core/walk'
+import { panelInReach, panelSpots, roomAt, solidSegments, spawnPoint, type PanelSpot } from '../../core/walk'
 import { useStore } from '../../app/store'
 import { deviceState, useDeviceVersion } from '../../app/devices'
 import { roomLighting, shutterClosure } from '../../core/devices'
 import { FloorModel } from './Building'
 import { SURFACES } from './materials'
-import { WalkControls, type Pose } from './WalkControls'
+import { EYE, WalkControls, type Pose } from './WalkControls'
+import { Icon } from '../../app/icons'
 import { WalkInput } from './walkInput'
 import { LabelLayer } from './labelLayer'
 
@@ -35,6 +36,9 @@ function frame(floors: Floor[], house: boolean) {
   }
 }
 
+/** Nächste sichtbare Entfernung; die Figur hält 22 cm Abstand zu Wänden, 10 cm schneidet also nichts ab */
+export const NEAR = 0.1
+
 function CameraRig({ target, radius }: { target: THREE.Vector3; radius: number }) {
   const get = useThree((s) => s.get)
   const ready = useThree((s) => Boolean(s.controls))
@@ -46,8 +50,9 @@ function CameraRig({ target, radius }: { target: THREE.Vector3; radius: number }
     } | null
     const dir = new THREE.Vector3(0.45, 1.15, 0.85).normalize()
     camera.position.copy(target).addScaledVector(dir, radius * 1.25 + 2)
-    camera.near = 0.05
-    camera.far = 500
+    // Tiefenbereich eng halten: je größer near und je kleiner far, desto genauer die Tiefe und desto weniger Flackern
+    camera.near = NEAR
+    camera.far = radius * 8 + 60
     camera.updateProjectionMatrix()
     if (controls) {
       controls.target.copy(target)
@@ -97,7 +102,7 @@ function StudioEnvironment() {
   )
 }
 
-function Minimap({ floor, pose, roomId, onRoom }: { floor: Floor; pose: Pose | null; roomId: string | undefined; onRoom: (r: Room) => void }) {
+function Minimap({ floor, pose, roomId, onRoom, panels, onPanel }: { floor: Floor; pose: Pose | null; roomId: string | undefined; onRoom: (r: Room) => void; panels: PanelSpot[]; onPanel: (p: PanelSpot) => void }) {
   const b = bounds([...floor.walls.flatMap((w) => [w.a, w.b]), ...floor.rooms.flatMap((r) => r.polygon)])
   if (!b) return null
   const pad = 0.5
@@ -126,6 +131,14 @@ function Minimap({ floor, pose, roomId, onRoom }: { floor: Floor; pose: Pose | n
       ))}
       {floor.walls.map((w) => (
         <line key={w.id} className="mm-wall" x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} strokeWidth={Math.max(0.12, w.thickness)} />
+      ))}
+      {panels.map((p) => (
+        <g key={p.id} className="mm-panel" role="button" aria-label="Zum Hauspanel gehen" onClick={() => onPanel(p)}>
+          <title>Hauspanel: hingehen</title>
+          {/* Große, unsichtbare Trefferfläche für Finger */}
+          <circle cx={p.point.x} cy={p.point.y} r={0.45} className="mm-panel-hit" />
+          <rect x={p.point.x - 0.2} y={p.point.y - 0.14} width={0.4} height={0.28} rx={0.05} />
+        </g>
       ))}
       {pose && (
         <>
@@ -234,6 +247,28 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   // Aus der Übersicht fliegt die Kamera hinein, von Raum zu Raum wird kurz überblendet
   const [flyIn, setFlyIn] = useState(true)
   const here = pose && walking ? roomAt(current, pose.pos) : walkRoom
+  // Hauspanels: im Rundgang hingehen und dort die Hauszentrale öffnen
+  const panels = useMemo(() => panelSpots(current), [current])
+  const nearPanel = walking && pose ? panelInReach(current, pose.pos) : undefined
+  const openHub = () => setHubOpen(true)
+  const gotoPanel = (p: PanelSpot) => {
+    const face = { heading: p.heading, pitch: Math.atan2(p.mountHeight - EYE, 0.75) }
+    // Im selben Raum hinlaufen, sonst direkt davor versetzen (durch Wände kann man nicht laufen)
+    if (pose && roomAt(current, pose.pos)?.id === roomAt(current, p.stand)?.id) input.walkTo(p.stand, face)
+    else input.jumpTo(p.stand, face.heading, face.pitch)
+  }
+  // Eingabetaste bedient das Hauspanel, wenn man davor steht
+  useEffect(() => {
+    if (!nearPanel) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || (e.target as HTMLElement).closest('input, textarea, select, button')) return
+      if (useStore.getState().hubOpen || useStore.getState().deviceSheet) return
+      e.preventDefault()
+      setHubOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [nearPanel, setHubOpen])
 
   const frameKey = `${scope}|${current.id}|${home.floors.length}`
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -286,7 +321,7 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
             shutters={devices.get(f.id)!.shutters}
             onSelect={select}
             onDeviceOptions={openDeviceSheet}
-            onHub={() => setHubOpen(true)}
+            onHub={openHub}
             onRoom={(room, point) => {
               if (walking) {
                 // Im Rundgang: zum angetippten Punkt laufen
@@ -378,9 +413,18 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
 
       {walking && (
         <>
-          <Minimap floor={current} pose={pose} roomId={here?.id} onRoom={goto} />
+          <Minimap floor={current} pose={pose} roomId={here?.id} onRoom={goto} panels={panels} onPanel={gotoPanel} />
           <Joystick input={input} />
-          <p className="tip">{coarse ? 'Ziehen schaut umher, Joystick läuft, Boden antippen geht dorthin.' : 'Ziehen schaut umher. Laufen mit W A S D oder Pfeiltasten, Boden anklicken geht dorthin.'}</p>
+          {nearPanel && (
+            <button type="button" className="panel-prompt" onClick={openHub} aria-label="Hauspanel bedienen: Hauszentrale öffnen">
+              <Icon name="hub" size={20} />
+              <span>
+                Hauspanel bedienen
+                <small>{coarse ? 'oder aufs Panel tippen' : 'Eingabetaste oder aufs Panel klicken'}</small>
+              </span>
+            </button>
+          )}
+          {!nearPanel && <p className="tip">{coarse ? 'Ziehen schaut umher, Joystick läuft, Boden antippen geht dorthin.' : 'Ziehen schaut umher. Laufen mit W A S D oder Pfeiltasten, Boden anklicken geht dorthin.'}</p>}
         </>
       )}
       {!walking && <p className="tip">Raum antippen, um hineinzugehen. Ziehen dreht, zwei Finger zoomen.</p>}

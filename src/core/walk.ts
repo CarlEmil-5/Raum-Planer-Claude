@@ -1,4 +1,5 @@
 import { centroid, dist, pointInPolygon, wallPieces } from './geometry'
+import { fixturePose } from './fixtures'
 import type { Floor, Room, Vec2 } from './model'
 
 /**
@@ -100,3 +101,37 @@ export function spawnPoint(room: Room, floor: Floor): { pos: Vec2; heading: numb
 
 /** In welchem Raum steht man gerade? */
 export const roomAt = (floor: Floor, p: Vec2): Room | undefined => floor.rooms.find((r) => pointInPolygon(p, r.polygon))
+
+/** Abstand vom Hauspanel, in dem es im Rundgang bedienbar ist (etwa ein Schritt vor dem Standplatz) */
+export const PANEL_REACH = 1.2
+/** Hier steht man zum Bedienen: 75 cm vor der Wand, Blick aufs Panel */
+const PANEL_STAND = 0.75
+
+export interface PanelSpot {
+  id: string
+  /** Mitte des Panels auf der Wand */
+  point: Vec2
+  /** Standplatz davor und Blickrichtung zum Panel */
+  stand: Vec2
+  heading: number
+  mountHeight: number
+}
+
+/** Hauspanels der Etage mit Standplatz, für den Rundgang (Hingehen und Bedienen) */
+export function panelSpots(floor: Floor): PanelSpot[] {
+  return floor.fixtures
+    .filter((f) => f.kind === 'panel')
+    .map((f) => {
+      const { point, normal } = fixturePose(floor, f)
+      const stand = { x: point.x + normal.x * PANEL_STAND, y: point.y + normal.y * PANEL_STAND }
+      return { id: f.id, point, stand, heading: headingTo(stand, point), mountHeight: f.mountHeight }
+    })
+}
+
+/** Nächstes Hauspanel in Reichweite (und nicht hinter einer Wand, also im selben Raum wie man selbst) */
+export function panelInReach(floor: Floor, pos: Vec2, reach = PANEL_REACH): PanelSpot | undefined {
+  const here = roomAt(floor, pos)
+  return panelSpots(floor)
+    .filter((s) => dist(s.point, pos) <= reach && (!here || roomAt(floor, s.stand)?.id === here.id))
+    .sort((a, b) => dist(a.point, pos) - dist(b.point, pos))[0]
+}
