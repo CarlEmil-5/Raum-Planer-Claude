@@ -5,7 +5,7 @@ import { demoTv, isTvShape, type DeviceState } from './devices'
 import { createHome, newId, type Home } from './model'
 
 /** Stand der Vorlage. Erhöhen, wenn die Beispielwohnung neue Funktionen zeigt: gespeicherte Beispielwohnungen werden dann beim Öffnen erneuert. */
-export const SAMPLE_VERSION = 4
+export const SAMPLE_VERSION = 5
 
 /**
  * Beispielwohnung (ca. 75 m²) zum Ausprobieren: Wände, Räume, Türen, Fenster und Möbel.
@@ -114,16 +114,18 @@ export function createSampleHome(now = new Date()): Home {
   // Liegt so, dass man es sieht, sobald man den Flur betritt
   sw('panel', wHallOffice, 0.2, 7.7, 4.3)
 
-  const put = (catalogId: string, x: number, y: number, rotation = 0) => {
+  /** Möbel aus der Bibliothek; size ändert einzelne Maße (z. B. Vorhang passend zur Fensterbreite) */
+  const put = (catalogId: string, x: number, y: number, rotation = 0, size?: Partial<{ w: number; d: number; h: number }>) => {
     const item = CATALOG.find((c) => c.id === catalogId)
     if (!item) throw new Error(`Unbekannte Vorlage ${catalogId}`)
     const id = newId()
-    run(addFurniture(f, { name: item.name, shape: item.shape, size: { ...item.size }, position: { x, y }, rotation, note: '', ...(isTvShape(item.shape) ? { device: demoTv(id) } : {}) }, id))
+    run(addFurniture(f, { name: item.name, shape: item.shape, size: { ...item.size, ...size }, position: { x, y }, rotation, note: '', ...(isTvShape(item.shape) ? { device: demoTv(id) } : {}) }, id))
   }
-  put('rug', 3.4, 2.0)
-  put('tv-board', 3.4, 0.38)
-  put('sofa-3', 3.4, 3.2, 180)
-  put('coffee-table', 3.4, 2.0)
+  // Fernseher mittig zwischen den beiden Fenstern, damit kein Vorhang davor hängt; Sitzecke davor
+  put('rug', 3.3, 2.0)
+  put('tv-board', 3.0, 0.38, 0, { w: 1.1 })
+  put('sofa-3', 3.3, 3.2, 180)
+  put('coffee-table', 3.3, 2.0)
   put('armchair', 4.85, 2.0, 90)
   put('dining-table', 1.2, 2.2, 90)
   put('chair', 0.55, 1.8, -90)
@@ -132,11 +134,13 @@ export function createSampleHome(now = new Date()): Home {
   put('chair', 1.85, 2.6, 90)
   put('plant', 0.55, 0.55)
   put('floor-lamp', 5.65, 2.75)
-  put('tv-wall', 3.4, 0.19)
-  put('table-plant', 2.7, 0.38)
-  put('curtain', 1.6, 0.23, 0)
-  put('curtain', 4.4, 0.23, 0)
-  put('curtain', 0.23, 2.0, -90)
+  // 49-Zoll-Fernseher zwischen den Vorhängen
+  put('tv-wall', 3.0, 0.19, 0, { w: 1.09 })
+  put('table-plant', 2.62, 0.38)
+  // Vorhänge so breit wie das Fenster plus je 10 cm
+  put('curtain', 1.6, 0.23, 0, { w: 1.6 })
+  put('curtain', 4.4, 0.23, 0, { w: 1.6 })
+  put('curtain', 0.23, 2.0, -90, { w: 1.8 })
   put('pendant', 1.2, 2.2)
   put('shelf', 0.6, 4.265, 180)
 
@@ -161,7 +165,7 @@ export function createSampleHome(now = new Date()): Home {
   put('rug', 2.5, 6.0)
   put('bedside-lamp', 1.4, 7.12, 180)
   put('bedside-lamp', 3.6, 7.12, 180)
-  put('curtain', 2.5, 7.29, 180)
+  put('curtain', 2.5, 7.29, 180, { w: 1.6 })
   put('art', 4.92, 5.6, 90)
   put('plant', 4.6, 6.85)
 
