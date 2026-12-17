@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { clampTemp, deviceKindOf, isActive, isClimate, switchAction, type Controllable, type DeviceAction, type DeviceKind, type DeviceState } from '../core/devices'
 import { devicesOfKind } from '../core/hub'
+import { setVacation, type Command } from '../core/commands'
 import { sceneSteps, type SceneId } from '../core/scenes'
+import { PREHEAT_TEMP, vacationStartSteps } from '../core/vacation'
 import type { Home } from '../core/model'
 import { SAMPLE_DEVICE_STATES } from '../core/sample'
 import { allProviders, getProvider } from '../infra/devices'
@@ -67,6 +69,20 @@ export function runScene(home: Home, id: SceneId): number {
   for (const { item, action } of steps) control(item, action)
   if (steps.length) playClick('soft')
   return steps.length
+}
+
+/** Urlaubsmodus starten: als Befehl am Haus speichern und die Szene „Abwesend“ ausführen */
+export function startVacation(home: Home, dispatch: (c: Command) => void, returnAt?: string): void {
+  dispatch(setVacation({ active: true, returnAt }))
+  for (const { item, action } of vacationStartSteps(home)) control(item, action)
+  playClick('soft')
+}
+
+/** Urlaubsmodus beenden: Heizungen auf Wohlfühltemperatur, Lichter der Simulation aus */
+export function endVacation(home: Home, dispatch: (c: Command) => void, stateOf: typeof deviceState): void {
+  dispatch(setVacation({ active: false }))
+  for (const d of devicesOfKind(home, ['heater'])) if (stateOf(d.item)) control(d.item, { type: 'set_temperature', value: PREHEAT_TEMP })
+  playClick('soft')
 }
 
 export const providerLabel = (f: Controllable) => (f.device ? (getProvider(f.device.provider)?.label ?? 'Nicht verfügbar') : 'Kein Gerät')

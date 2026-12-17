@@ -1,7 +1,9 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { deviceKindOf, switchAction, type Controllable } from '../core/devices'
+import { actionSteps, allDevices, dueAutomations, sensorAutomations } from '../core/automations'
+import { deviceKindOf, isSensor, switchAction, type Controllable } from '../core/devices'
 import type { Home } from '../core/model'
 import { windowRule } from '../core/rules'
+import { vacationSteps } from '../core/vacation'
 import { dueEntries } from '../core/schedule'
 import { control, deviceState } from './devices'
 import { playClick } from './sound'
@@ -89,6 +91,37 @@ export function runWindowRule(home: Home): number {
   return r.pause.length + r.resume.length
 }
 
+/** Letzter bekannter Zustand der Melder (aktiv?), um Änderungen zu erkennen */
+let lastSensors = new Map<string, boolean>()
+
+/** Automationen ausführen: fällige Zeit- und Sonnenregeln sowie Melder, die sich seit der letzten Prüfung geändert haben */
+export function runAutomations(home: Home, from: Date, to: Date): number {
+  const now = new Map<string, boolean>()
+  for (const d of allDevices(home)) {
+    const s = deviceState(d)
+    if (isSensor(s)) now.set(d.id, s.active)
+  }
+  const changes = new Map<string, boolean>()
+  // Beim ersten Durchlauf nur merken, nicht auslösen
+  if (lastSensors.size) for (const [id, active] of now) if (lastSensors.has(id) && lastSensors.get(id) !== active) changes.set(id, active)
+  lastSensors = now
+  let n = 0
+  for (const a of [...dueAutomations(home.automations, from, to), ...sensorAutomations(home.automations, changes)])
+    for (const step of actionSteps(home, a.action)) {
+      control(step.item, step.action)
+      n++
+    }
+  if (n) playClick('soft')
+  return n
+}
+
+/** Urlaubsmodus: Anwesenheitssimulation und Vorheizen */
+export function runVacation(home: Home, now: Date): number {
+  const steps = vacationSteps(home, now, deviceState)
+  for (const s of steps) control(s.item, s.action)
+  return steps.length
+}
+
 /** Hat die Fensterregel dieses Gerät gerade ausgeschaltet? */
 export const pausedByOpenWindow = (item: Controllable): boolean => pausedByWindow.has(item.id)
 
@@ -119,6 +152,8 @@ export function useAutomation(home: Home | null): void {
       runTimers(now.getTime())
       if (current.current) {
         runSchedules(current.current, last, now)
+        runAutomations(current.current, last, now)
+        runVacation(current.current, now)
         runWindowRule(current.current)
       }
       last = now
