@@ -1,11 +1,11 @@
 import { CATALOG } from './catalog'
-import { addFixture, addFurniture, addOpening, addRoom, addWall, apply, updateWall, type Command } from './commands'
+import { addAutomation, addFixture, addFurniture, addOpening, addRoom, addWall, apply, updateWall, type Command } from './commands'
 import { switchOnWall, type SwitchKind } from './fixtures'
 import { demoTv, isTvShape, type DeviceState } from './devices'
 import { createHome, newId, type Home } from './model'
 
 /** Stand der Vorlage. Erhöhen, wenn die Beispielwohnung neue Funktionen zeigt: gespeicherte Beispielwohnungen werden dann beim Öffnen erneuert. */
-export const SAMPLE_VERSION = 6
+export const SAMPLE_VERSION = 7
 
 /**
  * Beispielwohnung (ca. 75 m²) zum Ausprobieren: Wände, Räume, Türen, Fenster und Möbel.
@@ -193,6 +193,13 @@ export function createSampleHome(now = new Date()): Home {
 
   put('coat-rack', 8.3, 3.25)
   put('art', 7.0, 3.08)
+
+  // Zwei Beispiel-Automationen: Rollläden bei Sonnenuntergang runter, Flurlicht bei Bewegung an
+  const byName = (name: string) => home.floors[0].fixtures.find((x) => x.name === name)
+  run(addAutomation({ trigger: { type: 'sun', event: 'sunset', offset: 0, days: [0, 1, 2, 3, 4, 5, 6] }, action: { type: 'all', kind: 'cover', to: 'off' }, enabled: true }))
+  const motion = byName('Bewegungsmelder Flur')
+  const hallLight = byName('Licht Flur')
+  if (motion && hallLight) run(addAutomation({ trigger: { type: 'sensor', deviceId: motion.id, to: 'active' }, action: { type: 'device', deviceId: hallLight.id, to: 'on' }, enabled: true }))
 
   return { ...home, revision: 1, template: { id: 'sample', version: SAMPLE_VERSION } }
 }

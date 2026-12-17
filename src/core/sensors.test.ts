@@ -68,8 +68,8 @@ describe('Melder', () => {
   })
 
   it('migriert Schema 6 auf 7', () => {
-    expect(SCHEMA_VERSION).toBe(7)
-    expect(migrateHome({ ...createHome('Alt'), schemaVersion: 6 }).schemaVersion).toBe(7)
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(7)
+    expect(migrateHome({ ...createHome('Alt'), schemaVersion: 6 }).schemaVersion).toBe(SCHEMA_VERSION)
   })
 })
 

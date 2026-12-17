@@ -1,4 +1,4 @@
-import { DEFAULTS, createFloor, newId, type Fixture, type Floor, type Furniture, type Home, type Opening, type Underlay, type Vec2, type Wall } from './model'
+import { DEFAULTS, createFloor, newId, type Automation, type Fixture, type Floor, type Furniture, type Home, type Opening, type Underlay, type Vec2, type Wall } from './model'
 import { dist, samePoint, setLength } from './geometry'
 
 /**
@@ -226,6 +226,26 @@ export const addFloor = (name: string, level: number, floor = createFloor(name, 
 export const renameHome = (name: string): Command => ({
   label: 'Haus umbenennen',
   run: (h) => ({ ...h, name }),
+})
+
+export const addAutomation = (a: Omit<Automation, 'id'>, id = newId()): Command => ({
+  label: 'Automation hinzufügen',
+  run: (h) => ({ ...h, automations: [...(h.automations ?? []), { ...a, id }] }),
+})
+
+export const updateAutomation = (id: string, patch: Partial<Omit<Automation, 'id'>>): Command => ({
+  label: 'Automation ändern',
+  run: (h) => (h.automations?.some((a) => a.id === id) ? { ...h, automations: h.automations.map((a) => (a.id === id ? { ...a, ...patch } : a)) } : h),
+})
+
+export const deleteAutomation = (id: string): Command => ({
+  label: 'Automation entfernen',
+  run: (h) => (h.automations?.some((a) => a.id === id) ? { ...h, automations: h.automations.filter((a) => a.id !== id) } : h),
+})
+
+export const setVacation = (vacation: Home['vacation']): Command => ({
+  label: vacation?.active ? 'Urlaubsmodus an' : 'Urlaubsmodus aus',
+  run: (h) => ({ ...h, vacation }),
 })
 
 /** Führt einen Befehl aus und pflegt Revision und Zeitstempel. */

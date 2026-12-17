@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
  */
 
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() })
 export type Vec2 = z.infer<typeof Vec2>
@@ -146,6 +146,38 @@ export const Floor = z.object({
 })
 export type Floor = z.infer<typeof Floor>
 
+const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+
+/** Auslöser einer Automation: feste Uhrzeit, Sonnenauf- oder -untergang (mit Versatz in Minuten) oder ein Melder */
+export const AutomationTrigger = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('time'), time: Clock, days: z.array(z.number().int().min(0).max(6)) }),
+  z.object({ type: z.literal('sun'), event: z.enum(['sunrise', 'sunset']), offset: z.number().int().min(-180).max(180), days: z.array(z.number().int().min(0).max(6)) }),
+  /** Melder (Fixture-ID) wird aktiv (Fenster offen, Bewegung, Rauch) oder wieder ruhig */
+  z.object({ type: z.literal('sensor'), deviceId: Id, to: z.enum(['active', 'inactive']) }),
+])
+export type AutomationTrigger = z.infer<typeof AutomationTrigger>
+
+/** Aktion einer Automation: Szene ausführen oder ein Gerät (Fixture- oder Möbel-ID) bzw. alle Geräte einer Art schalten */
+export const AutomationAction = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('scene'), scene: z.enum(['morning', 'movie', 'night', 'away']) }),
+  z.object({ type: z.literal('device'), deviceId: Id, to: z.enum(['on', 'off']) }),
+  z.object({ type: z.literal('all'), kind: z.enum(['light', 'cover', 'heater', 'ac', 'outlet', 'media']), to: z.enum(['on', 'off']) }),
+])
+export type AutomationAction = z.infer<typeof AutomationAction>
+
+/** „Wenn …, dann …“-Regel */
+export const Automation = z.object({
+  id: Id,
+  trigger: AutomationTrigger,
+  action: AutomationAction,
+  enabled: z.boolean(),
+})
+export type Automation = z.infer<typeof Automation>
+
+/** Urlaubsmodus: Heizung abgesenkt, Anwesenheitssimulation; returnAt = Rückkehr (ISO-Zeit), ab 2 h vorher wird vorgeheizt */
+export const Vacation = z.object({ active: z.boolean(), returnAt: z.string().optional() })
+export type Vacation = z.infer<typeof Vacation>
+
 export const Home = z.object({
   id: Id,
   name: z.string(),
@@ -157,6 +189,8 @@ export const Home = z.object({
   revision: z.number().int().nonnegative(),
   /** Aus einer Vorlage erzeugt (Beispielwohnung): erlaubt das automatische Aktualisieren auf neue Vorlagen */
   template: z.object({ id: z.literal('sample'), version: z.number().int().nonnegative() }).optional(),
+  automations: z.array(Automation).optional(),
+  vacation: Vacation.optional(),
 })
 export type Home = z.infer<typeof Home>
 

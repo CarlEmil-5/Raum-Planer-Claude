@@ -8,6 +8,7 @@ import { hubFloors, type HubDevice, type HubRoom } from '../../core/hub'
 import type { Home } from '../../core/model'
 import { sceneActive, sceneSteps, SCENES } from '../../core/scenes'
 import { DeviceControl } from './DeviceControl'
+import { HubAutomations, VacationCard } from './HubAutomations'
 import { deviceIcon } from './deviceIcon'
 import { useFixtureState } from './useFixtureState'
 
@@ -154,6 +155,11 @@ export function HomeHub() {
           <button type="button" className="danger-soft" onClick={all(['light', 'outlet', 'media', 'heater', 'ac'], 'off')}>
             <Icon name="power" size={18} /> Alles aus
           </button>
+        </div>
+
+        <div className="hub-blocks">
+          <HubAutomations home={home} />
+          <VacationCard home={home} />
         </div>
 
         {floors.length === 0 && <p className="hint">Noch keine Geräte. Mit dem Werkzeug „Schalter“ Licht, Rollladen, Steckdose, Heizung, Klimaanlage oder einen Melder auf eine Wand setzen.</p>}
