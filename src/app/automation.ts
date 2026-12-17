@@ -6,6 +6,7 @@ import { windowRule } from '../core/rules'
 import { vacationSteps } from '../core/vacation'
 import { dueEntries } from '../core/schedule'
 import { control, deviceState } from './devices'
+import { tickEnergy } from './energy'
 import { playClick } from './sound'
 
 /**
@@ -155,6 +156,7 @@ export function useAutomation(home: Home | null): void {
         runAutomations(current.current, last, now)
         runVacation(current.current, now)
         runWindowRule(current.current)
+        tickEnergy(current.current, now)
       }
       last = now
     }, 1000)

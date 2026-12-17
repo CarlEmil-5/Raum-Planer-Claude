@@ -9,6 +9,7 @@ import type { Home } from '../../core/model'
 import { sceneActive, sceneSteps, SCENES } from '../../core/scenes'
 import { DeviceControl } from './DeviceControl'
 import { HubAutomations, VacationCard } from './HubAutomations'
+import { EnergyBar, VoiceControl } from './HubExtras'
 import { deviceIcon } from './deviceIcon'
 import { useFixtureState } from './useFixtureState'
 
@@ -128,6 +129,7 @@ export function HomeHub() {
           </button>
         </header>
 
+        <VoiceControl home={home} />
         <Scenes home={home} />
 
         <div className="hub-actions" role="group" aria-label="Alle auf einmal">
@@ -160,6 +162,7 @@ export function HomeHub() {
         <div className="hub-blocks">
           <HubAutomations home={home} />
           <VacationCard home={home} />
+          <EnergyBar home={home} />
         </div>
 
         {floors.length === 0 && <p className="hint">Noch keine Geräte. Mit dem Werkzeug „Schalter“ Licht, Rollladen, Steckdose, Heizung, Klimaanlage oder einen Melder auf eine Wand setzen.</p>}
