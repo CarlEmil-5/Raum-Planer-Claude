@@ -7,6 +7,7 @@ import { CmInput } from '../../app/CmInput'
 import { Icon } from '../../app/icons'
 import { useStore } from '../../app/store'
 import { DeviceControl } from './DeviceControl'
+import { DeviceLinkPicker } from './HaPanel'
 import { useFixtureState } from './useFixtureState'
 
 const KIND_ICON: Record<SwitchKind, string> = { switch: 'bulb', blind: 'blind', socket: 'socket', panel: 'panel', heater: 'heater', ac: 'ac', contact: 'contact', smoke: 'smoke', motion: 'motion' }
@@ -136,6 +137,7 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
           ))}
         </fieldset>
       )}
+      <DeviceLinkPicker floorId={floor.id} fixture={f} />
       <CmInput key={`h-${f.id}-${f.mountHeight}`} label="Montagehöhe" value={f.mountHeight} min={10} onCommit={(m) => set({ mountHeight: Math.min(m, 2.4) })} />
       <dl className="device-info">
         <dt>Gerät</dt>

@@ -9,6 +9,7 @@ import { DeviceSheet } from '../features/devices/DeviceSheet'
 import { AlarmBanner } from '../features/devices/AlarmBanner'
 import { HomeHub } from '../features/devices/HomeHub'
 import { useAutomation } from './automation'
+import { useHomeAssistant } from './homeAssistant'
 import { HeroArt } from './HeroArt'
 import { Icon } from './icons'
 import { Inspector } from './Inspector'
@@ -44,6 +45,8 @@ export function App() {
   const [ready, setReady] = useState(false)
   // Timer und Zeitpläne der Geräte laufen, solange die App offen ist
   useAutomation(home)
+  // Echte Geräte: nach der Anmeldung am Konto automatisch mit Home Assistant verbinden
+  useHomeAssistant()
 
   useEffect(() => {
     init().finally(() => setReady(true))

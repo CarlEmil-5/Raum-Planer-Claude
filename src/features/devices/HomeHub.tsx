@@ -10,6 +10,7 @@ import { sceneActive, sceneSteps, SCENES } from '../../core/scenes'
 import { DeviceControl } from './DeviceControl'
 import { HubAutomations, VacationCard } from './HubAutomations'
 import { EnergyBar, VoiceControl } from './HubExtras'
+import { HaConnect } from './HaPanel'
 import { deviceIcon } from './deviceIcon'
 import { useFixtureState } from './useFixtureState'
 
@@ -163,6 +164,7 @@ export function HomeHub() {
           <HubAutomations home={home} />
           <VacationCard home={home} />
           <EnergyBar home={home} />
+          <HaConnect />
         </div>
 
         {floors.length === 0 && <p className="hint">Noch keine Geräte. Mit dem Werkzeug „Schalter“ Licht, Rollladen, Steckdose, Heizung, Klimaanlage oder einen Melder auf eine Wand setzen.</p>}
