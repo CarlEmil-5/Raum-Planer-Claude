@@ -6,7 +6,7 @@ import { sceneSteps, type SceneId } from '../core/scenes'
 import { PREHEAT_TEMP, vacationStartSteps } from '../core/vacation'
 import type { Home } from '../core/model'
 import { SAMPLE_DEVICE_STATES } from '../core/sample'
-import { allProviders, getProvider } from '../infra/devices'
+import { allProviders, getProvider, onProvidersChange, providersVersion } from '../infra/devices'
 import { playClick } from './sound'
 
 /**
@@ -15,10 +15,19 @@ import { playClick } from './sound'
  */
 
 const subscribe = (fn: () => void) => {
-  const offs = allProviders().map((p) => p.subscribe(fn))
-  return () => offs.forEach((off) => off())
+  let offs = allProviders().map((p) => p.subscribe(fn))
+  // Kommt ein Anbieter dazu (Home Assistant verbunden) oder fällt weg, neu abonnieren
+  const offRegistry = onProvidersChange(() => {
+    offs.forEach((off) => off())
+    offs = allProviders().map((p) => p.subscribe(fn))
+    fn()
+  })
+  return () => {
+    offRegistry()
+    offs.forEach((off) => off())
+  }
 }
-const snapshot = () => allProviders().reduce((n, p) => n + p.version, 0)
+const snapshot = () => allProviders().reduce((n, p) => n + p.version, providersVersion() * 1_000_000)
 
 /** Zählt bei jeder Geräteänderung hoch. Wer ihn liest, wird bei Änderungen neu gezeichnet. */
 export const useDeviceVersion = () => useSyncExternalStore(subscribe, snapshot, snapshot)

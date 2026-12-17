@@ -141,7 +141,10 @@ export const useSession = create<SessionState>((set, get) => {
       await useStore.getState().switchWorkspace(guestRepo())
       set({ status: 'loading', workspace: GUEST_WORKSPACE })
       try {
+        const ws = get().session?.workspace
         await get().provider.deleteAccount(password)
+        // Gespeicherte Home-Assistant-Anmeldung dieses Kontos gleich mit löschen
+        if (ws) localStorage.removeItem(`raumplaner.ha.${ws}`)
       } catch (e) {
         const s = get().session
         set({ workspace: null })

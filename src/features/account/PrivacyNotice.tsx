@@ -38,6 +38,12 @@ export function PrivacyNotice() {
             <strong>Pläne:</strong> Grundrisse, Räume, Möbel, Schalter, Geräte und Fotos, die du hinzufügst. Sie können Rückschlüsse auf deine Wohnung zulassen und werden im Konto verschlüsselt gespeichert.
           </li>
           <li>
+            <strong>Home Assistant (nur wenn du es verbindest):</strong> Adresse deines Home Assistant und die Zugangsschlüssel aus der Anmeldung dort, verschlüsselt mit deinem Konto. Zum Steuern liest die App die Zustände deiner Geräte direkt von deinem Home Assistant. Dein Passwort für Home Assistant sieht die App nie.
+          </li>
+          <li>
+            <strong>Energieanzeige:</strong> geschätzter Tagesverbrauch je Plan als Zahl, nur im Browser.
+          </li>
+          <li>
             <strong>Einstellungen:</strong> zuletzt geöffneter Plan, gewählte Ansicht und ob du ohne Konto arbeitest (ohne Personenbezug).
           </li>
         </ul>
@@ -55,7 +61,7 @@ export function PrivacyNotice() {
         </p>
 
         <h3>5. Empfänger und Drittländer</h3>
-        <p>Keine. Es werden keine Daten an den Anbieter oder an Dritte übertragen und keine externen Schriften, Skripte oder Analysedienste geladen.</p>
+        <p>Keine. Es werden keine Daten an den Anbieter oder an Dritte übertragen und keine externen Schriften, Skripte oder Analysedienste geladen. Verbindest du Home Assistant, spricht die App direkt mit deinem eigenen Home Assistant unter der Adresse, die du angibst.</p>
 
         <h3>6. Sicherheit</h3>
         <ul>

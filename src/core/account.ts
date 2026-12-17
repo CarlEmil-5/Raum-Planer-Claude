@@ -4,7 +4,7 @@
  */
 
 /** Stand des Datenschutzhinweises. Bei Änderungen erhöhen, dann wird neu um Zustimmung gebeten. */
-export const PRIVACY_VERSION = '2026-12-11'
+export const PRIVACY_VERSION = '2026-12-17'
 
 /** bcrypt verarbeitet höchstens 72 Byte, längere Passwörter würden stillschweigend gekürzt */
 export const PASSWORD_MIN = 10
