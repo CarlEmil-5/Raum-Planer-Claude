@@ -88,3 +88,18 @@ describe('Heizung und Klimaanlage', () => {
     expect(migrateHome({ ...createHome('Alt'), schemaVersion: 5 }).schemaVersion).toBe(6)
   })
 })
+
+describe('Beispielwohnung: Fernseher frei', () => {
+  it('kein Vorhangschal hängt vor dem Fernseher', () => {
+    const furn = createSampleHome().floors[0].furniture
+    const tv = furn.find((f) => f.shape === 'tv-wall')!
+    const span = (x: number, w: number) => [x - w / 2, x + w / 2]
+    const [t0, t1] = span(tv.position.x, tv.size.w)
+    for (const c of furn.filter((f) => f.shape === 'curtain' && f.rotation === 0 && Math.abs(f.position.y - tv.position.y) < 0.3)) {
+      // Schals: je bis 45 cm breit an den Enden der Vorhangstange
+      const pw = Math.min(0.45, c.size.w / 3)
+      const [c0, c1] = span(c.position.x, c.size.w)
+      for (const [a, b] of [[c0, c0 + pw], [c1 - pw, c1]]) expect(b <= t0 || a >= t1).toBe(true)
+    }
+  })
+})

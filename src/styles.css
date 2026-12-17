@@ -493,14 +493,17 @@ button.label3d.lit { background: color-mix(in srgb, #ffe2a8 55%, #fff); }
 @keyframes ds-up { from { transform: translateY(18px) scale(.98); opacity: 0; } }
 
 @media (max-width: 760px), (pointer: coarse) {
-  .hub-fab { left: auto; right: 8px; bottom: 168px; }
   .stage .tip { max-width: min(560px, calc(100% - 140px)); }
 }
 @media (max-width: 760px) {
   .ds-backdrop { place-items: end center; padding: 0; }
   .ds { width: 100%; max-height: 90vh; border-radius: 20px 20px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   .hub-fab span { display: none; }
-  .hub-fab { width: 48px; padding: 0; justify-content: center; }
+  .hub-fab { width: 48px; padding: 0; justify-content: center; left: 8px; bottom: 8px; }
+}
+/* Hauszentrale bleibt immer unten links; im Rundgang auf Touch-Geräten über dem Lauf-Joystick */
+@media (pointer: coarse) {
+  .stage:has(.view3d.walking) .hub-fab { bottom: 150px; }
 }
 
 /* Heizung und Klimaanlage: warme bzw. kühle Farbe, Drehregler für die Temperatur */

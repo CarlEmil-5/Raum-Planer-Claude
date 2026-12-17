@@ -10,7 +10,7 @@ import { furnitureParts, type Part } from '../../core/catalog'
 import { bounds, centroid, dist, pointInPolygon, wallPieces } from '../../core/geometry'
 import type { Fixture, Floor, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
 import type { Look3d, Selection } from '../../app/store'
-import { finishFor, floorKind, glowTexture, panelTexture, SLAT, tvTexture, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
+import { fabricTexture, finishFor, floorKind, glowTexture, plasterTexture, panelTexture, SLAT, tvTexture, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
 
 /**
  * Das Gebäude in 3D, direkt aus dem Datenmodell. Zwei Darstellungen:
@@ -46,6 +46,9 @@ interface Ctx extends BuildingEvents {
 function Mat({ f, selected, side }: { f: Finish; selected?: boolean; side?: THREE.Side }) {
   return (
     <meshStandardMaterial
+      // Neues Material, wenn sich die Struktur ändert (Wechsel Modern/Modell), damit der Shader passt
+      key={f.grain ?? 'plain'}
+      map={f.grain === 'fabric' ? fabricTexture() : f.grain === 'plaster' ? plasterTexture() : null}
       color={selected ? SELECTED : f.color}
       roughness={f.roughness}
       metalness={f.metalness ?? 0}
@@ -655,10 +658,37 @@ function WallModel({ wall, openings, elevation, cut, ctx }: { wall: Wall; openin
   )
 }
 
+/** Faltenwurf eines Vorhangschals: senkrechte Wellen, unten etwas weiter als oben, Stoff mit leichtem Glanz an den Falten */
+function Drape({ part, f, selected }: { part: Part; f: Finish; selected: boolean }) {
+  const geo = useMemo(() => {
+    const folds = Math.max(3, Math.round(part.w / 0.11))
+    const g = new THREE.PlaneGeometry(part.w, part.h, folds * 8, 12)
+    const pos = g.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      // 0 oben, 1 unten: unten fallen die Falten etwas tiefer aus
+      const down = 0.5 - y / part.h
+      const amp = 0.018 + 0.012 * down
+      pos.setZ(i, Math.sin(((x + part.w / 2) / part.w) * folds * Math.PI * 2) * amp)
+    }
+    g.computeVertexNormals()
+    return g
+  }, [part.w, part.h])
+  useEffect(() => () => geo.dispose(), [geo])
+  return (
+    <mesh geometry={geo} position={[part.x, part.y + part.h / 2, part.z]} castShadow receiveShadow>
+      <meshPhysicalMaterial color={selected ? SELECTED : f.color} map={fabricTexture()} roughness={0.95} sheen={1} sheenRoughness={0.7} sheenColor="#ffffff" side={THREE.DoubleSide} />
+    </mesh>
+  )
+}
+
 function PartMesh({ part, shape, index, selected, modern }: { part: Part; shape: string; index: number; selected: boolean; modern: boolean }) {
   const f: Finish = modern ? finishFor(shape, part.tone, index) : { color: part.tone === 'soft' || part.tone === 'light' ? CLAY.soft : part.tone === 'dark' ? CLAY.dark : CLAY.base, roughness: 1 }
   const y = part.y + part.h / 2
   const cast = part.tone !== 'glass' && !(shape === 'rug')
+  // Vorhangschals als fallender Stoff mit Falten statt als glatte Platte
+  if (shape === 'curtain' && modern && part.tone === 'soft' && part.kind === 'box') return <Drape part={part} f={f} selected={selected} />
   if (part.kind === 'box' && modern && f.rounded && Math.min(part.w, part.h, part.d) > 0.04) {
     const r = Math.min(0.045, Math.min(part.w, part.h, part.d) / 3)
     return (
