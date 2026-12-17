@@ -485,6 +485,29 @@ button.label3d.lit { background: color-mix(in srgb, #ffe2a8 55%, #fff); }
 .hub-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: 14px; }
 .hub-actions button { min-height: 46px; gap: 8px; justify-content: flex-start; font-weight: 600; white-space: nowrap; }
 .hub-actions .danger-soft { color: var(--danger); }
+.hub-scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.hub-scenes button { flex-direction: column; gap: 6px; min-height: 78px; padding: 10px 8px; border-radius: 16px; font-weight: 650; background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.hub-scenes button.on { background: var(--accent); border-color: transparent; color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Melder: Zustand als Punkt mit Text, aktiv farbig */
+.device-ctl.sensor { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.device-ctl.sensor .sensor-state { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.device-ctl.sensor .sensor-state i { width: 10px; height: 10px; border-radius: 50%; background: #3ddc6a; box-shadow: 0 0 0 3px color-mix(in srgb, #3ddc6a 25%, transparent); }
+.device-ctl.sensor.on .sensor-state i { background: #f29a1f; box-shadow: 0 0 0 3px color-mix(in srgb, #f29a1f 30%, transparent); }
+.device-ctl.sensor.smoke.on .sensor-state { color: var(--danger); }
+.device-ctl.sensor.smoke.on .sensor-state i { background: var(--danger); animation: alarm-pulse 1s infinite; }
+.device-ctl.sensor.compact .sensor-state { font-size: 13px; }
+.device-ctl.sensor .simulate { min-height: 40px; font-size: 14px; }
+.plan .fixture.alert .body { fill: #f29a1f; stroke: #9a5a06; filter: drop-shadow(0 0 4px #f29a1f); }
+.plan .fixture.smoke.alert .body { fill: #e5483f; stroke: #8f1d17; animation: alarm-pulse 1s infinite; }
+
+/* Rauchalarm: Banner oben in jeder Ansicht */
+.alarm-banner { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--danger); color: #fff; box-shadow: 0 10px 30px color-mix(in srgb, var(--danger) 45%, transparent); animation: alarm-pulse 1.2s infinite; max-width: calc(100vw - 24px); }
+.alarm-banner span { display: flex; flex-direction: column; line-height: 1.2; }
+.alarm-banner small { opacity: .9; }
+.alarm-banner button { min-height: 40px; background: #fff; color: var(--danger); border-color: transparent; font-weight: 650; }
+@keyframes alarm-pulse { 50% { opacity: .72; } }
+@media (prefers-reduced-motion: reduce) { .alarm-banner, .plan .fixture.smoke.alert .body, .device-ctl.sensor.smoke.on .sensor-state i { animation: none; } }
 .hub-floor h3 { margin: 10px 0 8px; }
 .hub-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
 .hub-room { margin: 0; }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { clampTemp, deviceKindOf, isActive, isClimate, switchAction, type Controllable, type DeviceAction, type DeviceKind, type DeviceState } from '../core/devices'
 import { devicesOfKind } from '../core/hub'
+import { sceneSteps, type SceneId } from '../core/scenes'
 import type { Home } from '../core/model'
 import { SAMPLE_DEVICE_STATES } from '../core/sample'
 import { allProviders, getProvider } from '../infra/devices'
@@ -58,6 +59,14 @@ export function setTemperatureAll(items: readonly Controllable[], value: number)
 export function switchClimateAll(items: readonly Controllable[], to: 'on' | 'off'): void {
   for (const f of items) if (isClimate(deviceState(f))) control(f, { type: to === 'on' ? 'turn_on' : 'turn_off' })
   playClick(to === 'on' ? 'on' : 'off')
+}
+
+/** Szene ausführen, z. B. „Filmabend“. Gibt die Zahl der Befehle zurück. */
+export function runScene(home: Home, id: SceneId): number {
+  const steps = sceneSteps(home, id)
+  for (const { item, action } of steps) control(item, action)
+  if (steps.length) playClick('soft')
+  return steps.length
 }
 
 export const providerLabel = (f: Controllable) => (f.device ? (getProvider(f.device.provider)?.label ?? 'Nicht verfügbar') : 'Kein Gerät')

@@ -7,8 +7,8 @@ import type { DeviceLink, Fixture, Floor, Furniture } from './model'
  * und lässt sich auf genau die freigegebenen Geräte begrenzen.
  */
 
-/** outlet = schaltbare Steckdose, heater = Heizkörper mit Thermostat, ac = Klimaanlage */
-export type DeviceKind = 'light' | 'cover' | 'media' | 'outlet' | 'heater' | 'ac'
+/** outlet = schaltbare Steckdose, heater = Heizkörper mit Thermostat, ac = Klimaanlage, contact/smoke/motion = Melder (nur lesen) */
+export type DeviceKind = 'light' | 'cover' | 'media' | 'outlet' | 'heater' | 'ac' | 'contact' | 'smoke' | 'motion'
 
 export interface LightState {
   kind: 'light'
@@ -50,7 +50,18 @@ export interface ClimateState {
   current: number
 }
 
-export type DeviceState = LightState | CoverState | MediaState | OutletState | ClimateState
+/**
+ * Melder (wie binary_sensor bei Home Assistant): Fensterkontakt (active = Fenster offen), Rauchmelder (active = Alarm),
+ * Bewegungsmelder (active = Bewegung erkannt). Echte Melder lassen sich nicht schalten; in der Demo simuliert Antippen das Ereignis.
+ */
+export interface SensorState {
+  kind: 'contact' | 'smoke' | 'motion'
+  active: boolean
+  /** Seit wann aktiv, ms seit 1970, sonst null */
+  since: number | null
+}
+
+export type DeviceState = LightState | CoverState | MediaState | OutletState | ClimateState | SensorState
 
 export type DeviceAction =
   | { type: 'toggle' }
@@ -94,8 +105,14 @@ export function deviceKindOf(f: Controllable): DeviceKind {
   if (f.kind === 'blind') return 'cover'
   if (f.kind === 'socket') return 'outlet'
   if (f.kind === 'heater' || f.kind === 'ac') return f.kind
+  if (f.kind === 'contact' || f.kind === 'smoke' || f.kind === 'motion') return f.kind
   return 'light'
 }
+
+export const isSensorKind = (k: DeviceKind): k is SensorState['kind'] => k === 'contact' || k === 'smoke' || k === 'motion'
+export const isSensor = (s: DeviceState | undefined): s is SensorState => s?.kind === 'contact' || s?.kind === 'smoke' || s?.kind === 'motion'
+/** Demo: Bewegungsmelder melden nach dieser Zeit ohne neue Bewegung wieder „keine Bewegung“ (s) */
+export const MOTION_HOLD_S = 30
 
 export const isClimateKind = (k: DeviceKind): k is ClimateState['kind'] => k === 'heater' || k === 'ac'
 export const isClimate = (s: DeviceState | undefined): s is ClimateState => s?.kind === 'heater' || s?.kind === 'ac'
@@ -123,13 +140,21 @@ export function defaultState(kind: DeviceKind): DeviceState {
   if (kind === 'heater') return { kind, on: false, target: 21, current: AMBIENT.heater }
   if (kind === 'ac') return { kind, on: false, target: 22, current: AMBIENT.ac }
   if (kind === 'media' || kind === 'outlet') return { kind, on: false }
+  if (isSensorKind(kind)) return { kind, active: false, since: null }
   return { kind, on: false, brightness: 80 }
 }
 
 const clampPct = (v: number, min = 0) => Math.min(100, Math.max(min, Math.round(v)))
 
 /** Wendet einen Befehl auf einen Zustand an. Unpassende Befehle ändern nichts (gleiches Objekt). */
-export function reduceDevice(s: DeviceState, a: DeviceAction): DeviceState {
+export function reduceDevice(s: DeviceState, a: DeviceAction, now = Date.now()): DeviceState {
+  if (isSensor(s)) {
+    // Nur Demo: Ereignis simulieren (Fenster auf/zu, Rauch, Bewegung)
+    const to = a.type === 'toggle' ? !s.active : a.type === 'turn_on' ? true : a.type === 'turn_off' ? false : s.active
+    // Erneute Bewegung verlängert die Haltezeit
+    if (to === s.active && !(to && s.kind === 'motion' && a.type !== 'turn_off')) return s
+    return { ...s, active: to, since: to ? now : null }
+  }
   if (isClimate(s)) {
     switch (a.type) {
       case 'toggle':
@@ -213,6 +238,12 @@ export function stepClimate(s: ClimateState, dt: number): ClimateState {
   return { ...s, current: Math.abs(d) <= step ? goal : Math.round((s.current + Math.sign(d) * step) * 1000) / 1000 }
 }
 
+/** Demo: Bewegungsmelder fällt nach MOTION_HOLD_S zurück. Gleiches Objekt, wenn sich nichts ändert. */
+export function stepSensor(s: SensorState, now: number): SensorState {
+  if (s.kind !== 'motion' || !s.active || s.since === null || now - s.since < MOTION_HOLD_S * 1000) return s
+  return { ...s, active: false, since: null }
+}
+
 /** Heizt oder kühlt das Gerät gerade aktiv (eingeschaltet und noch nicht am Ziel)? */
 export const isWorking = (s: ClimateState): boolean => s.on && Math.abs(climateGoal(s) - s.current) >= 0.05 && climateGoal(s) !== AMBIENT[s.kind]
 
@@ -268,11 +299,19 @@ export function shutterClosure(floor: Floor, stateOf: StateOf): Map<string, numb
   return m
 }
 
+/** Ruhe- und Meldetext der Melder */
+export const SENSOR_TEXT: Record<SensorState['kind'], [string, string]> = {
+  contact: ['Fenster zu', 'Fenster offen'],
+  smoke: ['Alles in Ordnung', 'Rauchalarm!'],
+  motion: ['Keine Bewegung', 'Bewegung erkannt'],
+}
+
 /** Kurzer Text für den Zustand, z. B. „An · 80 %“ oder „Offen“ */
 export function describeState(s: DeviceState | undefined): string {
   if (!s) return 'Nicht verbunden'
   if (s.kind === 'light') return s.on ? `An · ${s.brightness} %` : 'Aus'
   if (s.kind === 'media' || s.kind === 'outlet') return s.on ? 'An' : 'Aus'
+  if (isSensor(s)) return SENSOR_TEXT[s.kind][s.active ? 1 : 0]
   if (isClimate(s)) {
     if (!s.on) return `Aus · ${formatTemp(s.current)}`
     const verb = isWorking(s) ? (s.kind === 'heater' ? 'Heizt auf' : 'Kühlt auf') : 'Hält'
@@ -284,7 +323,11 @@ export function describeState(s: DeviceState | undefined): string {
 }
 
 /** Heizung und Klimaanlage öffnen schon beim einfachen Tippen ihr Fenster mit dem Drehregler (Temperatur ist wichtiger als an/aus) */
-export const tapOpensOptions = (f: Controllable): boolean => isClimateKind(deviceKindOf(f))
+export const tapOpensOptions = (f: Controllable): boolean => {
+  const k = deviceKindOf(f)
+  // Melder öffnen ebenfalls ihr Fenster: dort steht der Zustand, ein Tippen soll keinen Alarm auslösen
+  return isClimateKind(k) || isSensorKind(k)
+}
 
 /** Möbel, die ein steuerbares Gerät sind (Smart-TV) */
 export const isTvShape = (shape: string) => shape === 'tv' || shape === 'tv-wall'
@@ -296,6 +339,7 @@ export const demoTv = (id: string): DeviceLink => ({ provider: 'demo', ref: `med
 export function isActive(s: DeviceState | undefined): boolean {
   if (!s) return false
   if (s.kind === 'cover') return (s.target ?? s.position) < 99.5
+  if (isSensor(s)) return s.active
   return s.on
 }
 
@@ -305,7 +349,7 @@ export const switchAction = (kind: DeviceKind, to: 'on' | 'off'): DeviceAction =
 /** Was ein Timer sinnvollerweise tut: Eingeschaltetes aus, Ausgeschaltetes an, offenen Rollladen runter, geschlossenen hoch */
 export function timerTarget(s: DeviceState): 'on' | 'off' {
   if (s.kind === 'cover') return (s.target ?? s.position) > 50 ? 'off' : 'on'
-  return s.on ? 'off' : 'on'
+  return isActive(s) ? 'off' : 'on'
 }
 
 /** Beschriftung einer Aktion je Geräteart, z. B. „Einschalten“ oder „Runterfahren“ */

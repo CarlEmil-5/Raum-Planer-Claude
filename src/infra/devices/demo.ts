@@ -1,4 +1,4 @@
-import { defaultState, isClimate, reduceDevice, stepClimate, stepCover, type DeviceAction, type DeviceKind, type DeviceProvider, type DeviceState } from '../../core/devices'
+import { defaultState, isClimate, isSensor, reduceDevice, stepClimate, stepCover, stepSensor, type DeviceAction, type DeviceKind, type DeviceProvider, type DeviceState } from '../../core/devices'
 
 const STORE_KEY = 'raumplaner.demoDevices'
 const TICK_MS = 100
@@ -39,7 +39,7 @@ export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'>
     return s
   }
   /** Muss noch etwas laufen (fahrender Rollladen, Temperatur noch nicht am Ziel)? */
-  const busy = (s: DeviceState) => (s.kind === 'cover' ? s.target !== null : isClimate(s) ? stepClimate(s, TICK_MS / 1000) !== s : false)
+  const busy = (s: DeviceState) => (s.kind === 'cover' ? s.target !== null : isClimate(s) ? stepClimate(s, TICK_MS / 1000) !== s : s.kind === 'motion' ? s.active : false)
   const tick = () => {
     let moving = false
     let visible = false
@@ -56,6 +56,15 @@ export function createDemoProvider(storage: Pick<Storage, 'getItem' | 'setItem'>
         moving = true
         // Nur melden, wenn sich die angezeigte Zehntelstelle ändert: spart Neuzeichnen
         if (Math.round(next.current * 10) !== Math.round(s.current * 10) || !busy(next)) visible = true
+      } else if (isSensor(s) && s.kind === 'motion' && s.active) {
+        // Bewegungsmelder fällt nach der Haltezeit zurück
+        const next = stepSensor(s, Date.now())
+        if (next === s) {
+          moving = true
+          continue
+        }
+        states.set(k, next)
+        visible = true
       }
     }
     if (!moving) {
@@ -131,5 +140,6 @@ function valid(s: unknown): s is DeviceState {
   if (o.kind === 'cover') return typeof o.position === 'number' && (o.target === null || typeof o.target === 'number')
   if (o.kind === 'media' || o.kind === 'outlet') return typeof o.on === 'boolean'
   if (o.kind === 'heater' || o.kind === 'ac') return typeof o.on === 'boolean' && typeof o.target === 'number' && typeof o.current === 'number'
+  if (o.kind === 'contact' || o.kind === 'smoke' || o.kind === 'motion') return typeof o.active === 'boolean' && (o.since === null || typeof o.since === 'number')
   return false
 }

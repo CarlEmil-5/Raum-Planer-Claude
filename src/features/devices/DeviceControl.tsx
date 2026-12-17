@@ -1,4 +1,4 @@
-import { describeState, formatTemp, isClimate, isWorking, TEMP_RANGE } from '../../core/devices'
+import { describeState, formatTemp, isClimate, isSensor, isWorking, SENSOR_TEXT, TEMP_RANGE } from '../../core/devices'
 import type { Controllable } from '../../core/devices'
 import { TempKnob } from './TempKnob'
 import { control, press } from '../../app/devices'
@@ -59,6 +59,29 @@ export function DeviceControl({ fixture, compact = false }: { fixture: Controlla
         <span className="sr-only" aria-live="polite">
           {describeState(s)}
         </span>
+      </div>
+    )
+  }
+
+  if (isSensor(s)) {
+    // Melder zeigen nur ihren Zustand. In der Demo lässt sich das Ereignis zum Ausprobieren auslösen.
+    const demo = fixture.device?.provider === 'demo'
+    const simulate: Record<typeof s.kind, [string, string]> = {
+      contact: ['Fenster öffnen', 'Fenster schließen'],
+      smoke: ['Rauch auslösen', 'Alarm beenden'],
+      motion: ['Bewegung auslösen', 'Zurücksetzen'],
+    }
+    return (
+      <div className={`device-ctl sensor ${s.kind}${s.active ? ' on' : ''}${compact ? ' compact' : ''}`}>
+        <span className="sensor-state" aria-live="polite">
+          <i aria-hidden="true" />
+          {compact ? (s.active ? SENSOR_TEXT[s.kind][1].replace('!', '') : 'Ruhe') : describeState(s)}
+        </span>
+        {demo && !compact && (
+          <button type="button" className="simulate" onClick={() => control(fixture, { type: 'toggle' })}>
+            Demo: {simulate[s.kind][s.active ? 1 : 0]}
+          </button>
+        )}
       </div>
     )
   }

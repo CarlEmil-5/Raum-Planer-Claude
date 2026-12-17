@@ -1,9 +1,12 @@
 import { useEffect } from 'react'
-import { deviceState, setTemperatureAll, switchAll, switchClimateAll, useDeviceVersion } from '../../app/devices'
+import { pausedByOpenWindow } from '../../app/automation'
+import { deviceState, runScene, setTemperatureAll, switchAll, switchClimateAll, useDeviceVersion } from '../../app/devices'
 import { Icon } from '../../app/icons'
 import { useHome, useStore } from '../../app/store'
-import { describeState, formatTemp, isActive, isClimateKind, summarizeClimate, TEMP_RANGE } from '../../core/devices'
+import { describeState, formatTemp, isActive, isClimateKind, reduceDevice, summarizeClimate, TEMP_RANGE } from '../../core/devices'
 import { hubFloors, type HubDevice, type HubRoom } from '../../core/hub'
+import type { Home } from '../../core/model'
+import { sceneActive, sceneSteps, SCENES } from '../../core/scenes'
 import { DeviceControl } from './DeviceControl'
 import { deviceIcon } from './deviceIcon'
 import { useFixtureState } from './useFixtureState'
@@ -41,7 +44,8 @@ function RoomClimate({ room }: { room: HubRoom }) {
   const min = Math.max(...ranges.map((r) => r.min))
   const max = Math.min(...ranges.map((r) => r.max))
   const nudge = (d: number) => setTemperatureAll(items, Math.min(max, Math.max(min, sum.target + d)))
-  const status = sum.heating ? 'heizt' : sum.cooling ? 'kühlt' : sum.on ? 'hält' : 'aus'
+  const windowOpen = items.some(pausedByOpenWindow)
+  const status = windowOpen ? 'Fenster offen' : sum.heating ? 'heizt' : sum.cooling ? 'kühlt' : sum.on ? 'hält' : 'aus'
   return (
     <div className={`room-climate${sum.on ? ' on' : ''}${sum.heating ? ' heating' : ''}${sum.cooling ? ' cooling' : ''}`} role="group" aria-label={`Raumklima ${room.name}`}>
       <span className="rc-now">
@@ -63,6 +67,26 @@ function RoomClimate({ room }: { room: HubRoom }) {
       <button type="button" className="power" aria-pressed={sum.on} onClick={() => switchClimateAll(items, sum.on ? 'off' : 'on')} aria-label={sum.on ? `Klima ${room.name} ausschalten` : `Klima ${room.name} einschalten`}>
         <Icon name="power" size={18} />
       </button>
+    </div>
+  )
+}
+
+/** Szenen: ein Tippen stellt mehrere Geräte im ganzen Haus. Die gerade umgesetzte Szene ist hervorgehoben. */
+function Scenes({ home }: { home: Home }) {
+  useDeviceVersion()
+  const list = SCENES.filter((sc) => sceneSteps(home, sc.id).length > 0)
+  if (!list.length) return null
+  return (
+    <div className="hub-scenes" role="group" aria-label="Szenen">
+      {list.map((sc) => {
+        const active = sceneActive(home, sc.id, deviceState, reduceDevice)
+        return (
+          <button key={sc.id} type="button" className={active ? 'on' : ''} aria-pressed={active} onClick={() => runScene(home, sc.id)} title={sc.hint}>
+            <Icon name={sc.icon} size={22} />
+            <span>{sc.label}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -103,6 +127,8 @@ export function HomeHub() {
           </button>
         </header>
 
+        <Scenes home={home} />
+
         <div className="hub-actions" role="group" aria-label="Alle auf einmal">
           <button type="button" onClick={all(['light'], 'on')}>
             <Icon name="bulb" size={18} /> Alle Lichter an
@@ -130,7 +156,7 @@ export function HomeHub() {
           </button>
         </div>
 
-        {floors.length === 0 && <p className="hint">Noch keine Geräte. Mit dem Werkzeug „Schalter“ Licht, Rollladen, Steckdose, Heizung oder Klimaanlage auf eine Wand setzen.</p>}
+        {floors.length === 0 && <p className="hint">Noch keine Geräte. Mit dem Werkzeug „Schalter“ Licht, Rollladen, Steckdose, Heizung, Klimaanlage oder einen Melder auf eine Wand setzen.</p>}
         {floors.map((f) => (
           <div key={f.id} className="hub-floor">
             {home.floors.length > 1 && <h3>{f.name}</h3>}
@@ -149,7 +175,7 @@ export function HomeHub() {
             </div>
           </div>
         ))}
-        <p className="hint">Gerätenamen antippen öffnet Timer und Zeitplan, bei Heizung und Klimaanlage auch den Drehregler. Die Raumtemperatur oben in jedem Raum stellt alle Heizkörper und Klimaanlagen des Raums gemeinsam.</p>
+        <p className="hint">Gerätenamen antippen öffnet Timer und Zeitplan, bei Heizung und Klimaanlage auch den Drehregler. Die Raumtemperatur oben in jedem Raum stellt alle Heizkörper und Klimaanlagen des Raums gemeinsam. Ist ein Fenster offen (Fensterkontakt), gehen Heizung und Klimaanlage im Raum aus und nach dem Schließen wieder an.</p>
       </section>
     </div>
   )
