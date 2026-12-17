@@ -19,5 +19,7 @@ export function migrateHome(raw: unknown): Home {
   if (version <= 4) data = { ...data, schemaVersion: 5 }
   // 5 → 6: Heizkörper und Klimaanlage als neue Wandelemente, sonst unverändert
   if (version <= 5) data = { ...data, schemaVersion: 6 }
+  // 6 → 7: Fensterkontakt, Rauch- und Bewegungsmelder als neue Wandelemente, sonst unverändert
+  if (version <= 6) data = { ...data, schemaVersion: 7 }
   return Home.parse(data)
 }

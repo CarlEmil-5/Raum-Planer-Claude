@@ -22,7 +22,7 @@ import {
 import { DEFAULTS, type Fixture, type Floor, type Furniture, type Opening, type Vec2, type Wall } from '../../core/model'
 import { deviceState, press, useDeviceVersion } from '../../app/devices'
 import { pressCancel, pressEnd, pressStart } from '../../app/gestures'
-import { formatTemp, isActive, isClimate, roomLighting, shutterClosure, tapOpensOptions, type Controllable } from '../../core/devices'
+import { formatTemp, isActive, isClimate, isSensor, roomLighting, shutterClosure, tapOpensOptions, type Controllable } from '../../core/devices'
 import { useAssetUrl } from '../../app/assets'
 import { useStore, type Selection } from '../../app/store'
 
@@ -642,12 +642,13 @@ export function PlanEditor({ floor }: { floor: Floor }) {
     const c = fixtureAt(shown, fx)
     const st = cls.includes('draft') ? undefined : deviceState(fx)
     const on = (st?.kind === 'light' || st?.kind === 'outlet' || isClimate(st)) && isActive(st)
+    const alert = isSensor(st) && st.active
     const closed = st?.kind === 'cover' ? 1 - st.position / 100 : 0
     const x = sx(c.x)
     const y = sy(c.y)
     const r = fixRadius(view.scale)
     return (
-      <g key={fx.id} className={`fixture ${fx.kind}${on ? ' on' : ''} ${cls}`}>
+      <g key={fx.id} className={`fixture ${fx.kind}${on ? ' on' : ''}${alert ? ' alert' : ''} ${cls}`}>
         <title>{fx.name}</title>
         <line className="stem" x1={sx(c.point.x)} y1={sy(c.point.y)} x2={x - c.normal.x * r} y2={y - c.normal.y * r} />
         {fx.kind === 'blind' ? (
@@ -681,6 +682,20 @@ export function PlanEditor({ floor }: { floor: Floor }) {
                 {formatTemp(st.target, false)}
               </text>
             )}
+          </>
+        ) : fx.kind === 'contact' || fx.kind === 'smoke' || fx.kind === 'motion' ? (
+          <>
+            {/* Melder: Fensterkontakt eckig, Rauchmelder rund mit Ring, Bewegungsmelder mit Fächer. Aktiv leuchtet er rot bzw. orange. */}
+            {fx.kind === 'contact' ? (
+              <rect className="body" x={x - r * 0.75} y={y - r * 0.75} width={1.5 * r} height={1.5 * r} rx={2} />
+            ) : (
+              <circle className="body" cx={x} cy={y} r={r * 0.9} />
+            )}
+            {fx.kind === 'smoke' && <circle className="glyph" cx={x} cy={y} r={r * 0.45} fill="none" />}
+            {fx.kind === 'motion' && (
+              <path className="glyph" d={`M ${x} ${y} l ${c.normal.x * r * 0.6 - c.normal.y * r * 0.5} ${c.normal.y * r * 0.6 + c.normal.x * r * 0.5} M ${x} ${y} l ${c.normal.x * r * 0.6 + c.normal.y * r * 0.5} ${c.normal.y * r * 0.6 - c.normal.x * r * 0.5}`} />
+            )}
+            {fx.kind === 'contact' && <path className="glyph" d={`M ${x - r * 0.35} ${y} H ${x + r * 0.35}`} />}
           </>
         ) : fx.kind === 'panel' ? (
           <>

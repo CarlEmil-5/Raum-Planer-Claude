@@ -6,6 +6,7 @@ import { Library } from '../features/library/Library'
 import { RoomFromPhoto } from '../features/photo-measure/RoomFromPhoto'
 import { AccountButton } from '../features/account/AccountButton'
 import { DeviceSheet } from '../features/devices/DeviceSheet'
+import { AlarmBanner } from '../features/devices/AlarmBanner'
 import { HomeHub } from '../features/devices/HomeHub'
 import { useAutomation } from './automation'
 import { HeroArt } from './HeroArt'
@@ -203,6 +204,7 @@ export function App() {
         </button>
       </main>
 
+      <AlarmBanner />
       <HomeHub />
       <DeviceSheet />
 

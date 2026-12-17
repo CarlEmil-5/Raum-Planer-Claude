@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { deviceKindOf, switchAction, type Controllable } from '../core/devices'
 import type { Home } from '../core/model'
+import { windowRule } from '../core/rules'
 import { dueEntries } from '../core/schedule'
 import { control, deviceState } from './devices'
 import { playClick } from './sound'
@@ -75,6 +76,22 @@ export function runSchedules(home: Home, from: Date, to: Date): number {
   return n
 }
 
+/** Von der Fensterregel ausgeschaltete Heizkörper und Klimaanlagen (Geräte-IDs) */
+let pausedByWindow: ReadonlySet<string> = new Set()
+
+/** Fenster offen: Heizung und Klimaanlage im Raum aus, nach dem Schließen wieder an */
+export function runWindowRule(home: Home): number {
+  const r = windowRule(home, deviceState, pausedByWindow)
+  pausedByWindow = r.paused
+  for (const f of r.pause) control(f, { type: 'turn_off' })
+  for (const f of r.resume) control(f, { type: 'turn_on' })
+  if (r.pause.length || r.resume.length) playClick('soft')
+  return r.pause.length + r.resume.length
+}
+
+/** Hat die Fensterregel dieses Gerät gerade ausgeschaltet? */
+export const pausedByOpenWindow = (item: Controllable): boolean => pausedByWindow.has(item.id)
+
 const subscribe = (fn: () => void) => {
   listeners.add(fn)
   return () => listeners.delete(fn)
@@ -100,7 +117,10 @@ export function useAutomation(home: Home | null): void {
     const id = setInterval(() => {
       const now = new Date()
       runTimers(now.getTime())
-      if (current.current) runSchedules(current.current, last, now)
+      if (current.current) {
+        runSchedules(current.current, last, now)
+        runWindowRule(current.current)
+      }
       last = now
     }, 1000)
     return () => clearInterval(id)

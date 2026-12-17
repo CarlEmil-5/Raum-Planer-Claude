@@ -84,8 +84,8 @@ describe('Heizung und Klimaanlage', () => {
   })
 
   it('migriert Schema 5 auf 6', () => {
-    expect(SCHEMA_VERSION).toBe(6)
-    expect(migrateHome({ ...createHome('Alt'), schemaVersion: 5 }).schemaVersion).toBe(6)
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(6)
+    expect(migrateHome({ ...createHome('Alt'), schemaVersion: 5 }).schemaVersion).toBe(SCHEMA_VERSION)
   })
 })
 

@@ -39,6 +39,13 @@ const paths: Record<string, string> = {
   ac: 'M3 5h18v7H3zM6 9h12M8 15c-1 1.5 1 2.5 0 4M12 15c-1 1.5 1 2.5 0 4M16 15c-1 1.5 1 2.5 0 4',
   thermo: 'M10 13.5V5a2 2 0 014 0v8.5a4 4 0 11-4 0zM12 9v7',
   minus: 'M5 12h14',
+  contact: 'M4 3h10v18H4zM9 3v18M4 12h10M17 8h3v8h-3z',
+  smoke: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 12h.01',
+  motion: 'M13 4a2 2 0 100 4 2 2 0 000-4zM8 21l3-6 3 3v3M11 15l1-5 4 3h3M12 10L8 11l-2 3',
+  alert: 'M12 3L2 20h20zM12 10v4M12 17h.01',
+  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z',
+  scene: 'M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z',
 }
 
 export function Icon({ name, size = 20 }: { name: keyof typeof paths | string; size?: number }) {

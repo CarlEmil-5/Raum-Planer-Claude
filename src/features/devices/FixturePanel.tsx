@@ -9,8 +9,18 @@ import { useStore } from '../../app/store'
 import { DeviceControl } from './DeviceControl'
 import { useFixtureState } from './useFixtureState'
 
-const KIND_ICON: Record<SwitchKind, string> = { switch: 'bulb', blind: 'blind', socket: 'socket', panel: 'panel', heater: 'heater', ac: 'ac' }
-const KIND_NOUN: Record<SwitchKind, string> = { switch: 'der Schalter', blind: 'der Schalter', socket: 'die Steckdose', panel: 'das Panel', heater: 'der Heizkörper', ac: 'die Klimaanlage' }
+const KIND_ICON: Record<SwitchKind, string> = { switch: 'bulb', blind: 'blind', socket: 'socket', panel: 'panel', heater: 'heater', ac: 'ac', contact: 'contact', smoke: 'smoke', motion: 'motion' }
+const KIND_NOUN: Record<SwitchKind, string> = {
+  switch: 'der Schalter',
+  blind: 'der Schalter',
+  socket: 'die Steckdose',
+  panel: 'das Panel',
+  heater: 'der Heizkörper',
+  ac: 'die Klimaanlage',
+  contact: 'der Fensterkontakt',
+  smoke: 'der Rauchmelder',
+  motion: 'der Bewegungsmelder',
+}
 
 /** Schalter ausgewählt: oben die kleine Steueranzeige, darunter Verwalten (Name, Art, Raum, Fenster, Höhe, Gerät). */
 export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fixture: Fixture; onDelete: () => void }) {
@@ -27,6 +37,7 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
   const room = floor.rooms.find((r) => r.id === f.roomId)
   const lit = s?.kind !== 'cover' && isActive(s)
   const climate = kind === 'heater' || kind === 'ac'
+  const sensor = kind === 'contact' || kind === 'smoke' || kind === 'motion'
 
   // Fensterliste mit Raumnamen, die Fenster des eigenen Raums zuerst
   const windowRoom = new Map<string, string>()
@@ -39,7 +50,7 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
     if (k === kind) return
     const old = SWITCH_LABEL[kind]
     const name = f.name.startsWith(old) ? SWITCH_LABEL[k] + f.name.slice(old.length) : f.name
-    set({ kind: k, name, device: demoDevice(k, f.id), targets: k === 'blind' ? nearest(room?.id) : undefined, dimmable: k === 'switch' ? true : undefined, mountHeight: MOUNT_HEIGHT[k] })
+    set({ kind: k, name, device: demoDevice(k, f.id), targets: k === 'blind' || k === 'contact' ? nearest(room?.id) : undefined, dimmable: k === 'switch' ? true : undefined, mountHeight: MOUNT_HEIGHT[k] })
   }
 
   return (
@@ -61,9 +72,11 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
         ) : (
           <>
             <DeviceControl fixture={f} />
-            <button type="button" className="small options-btn" onClick={() => openSheet(floor.id, f.id)}>
-              <Icon name="clock" size={16} /> {climate ? 'Temperatur, Timer und Zeitplan' : 'Timer und Zeitplan'}
-            </button>
+            {!sensor && (
+              <button type="button" className="small options-btn" onClick={() => openSheet(floor.id, f.id)}>
+                <Icon name="clock" size={16} /> {climate ? 'Temperatur, Timer und Zeitplan' : 'Timer und Zeitplan'}
+              </button>
+            )}
           </>
         )}
       </div>
@@ -86,7 +99,7 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
           value={f.roomId ?? ''}
           onChange={(e) => {
             const roomId = e.target.value || undefined
-            set({ roomId, ...(kind === 'blind' ? { targets: nearest(roomId) } : {}) })
+            set({ roomId, ...(kind === 'blind' || kind === 'contact' ? { targets: nearest(roomId) } : {}) })
           }}
         >
           <option value="">Kein Raum</option>
@@ -102,9 +115,9 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
           <input type="checkbox" checked={f.dimmable !== false} onChange={(e) => set({ dimmable: e.target.checked })} /> Dimmbar
         </label>
       )}
-      {kind === 'blind' && (
+      {(kind === 'blind' || kind === 'contact') && (
         <fieldset className="windows">
-          <legend>Steuert diese Fenster</legend>
+          <legend>{kind === 'blind' ? 'Steuert diese Fenster' : 'Überwacht dieses Fenster'}</legend>
           {windows.length === 0 && <p className="hint">Auf dieser Etage gibt es noch keine Fenster.</p>}
           {windows.map((o) => (
             <label key={o.id} className="check">
@@ -131,7 +144,7 @@ export function FixturePanel({ floor, fixture: f, onDelete }: { floor: Floor; fi
           {f.device && <code>{f.device.ref}</code>}
         </dd>
       </dl>
-      <p className="hint">Im Plan lässt sich {KIND_NOUN[kind]} entlang der Wand ziehen. {climate ? 'Tippen öffnet den Drehregler für die Temperatur.' : 'Tippen schaltet, Doppeltippen oder langes Drücken öffnet die Optionen.'} Echte Geräte (z. B. Home Assistant) kommen über einen eigenen Adapter dazu, mit Zugriff nur auf die freigegebenen Geräte.</p>
+      <p className="hint">Im Plan lässt sich {KIND_NOUN[kind]} entlang der Wand ziehen. {climate ? 'Tippen öffnet den Drehregler für die Temperatur.' : sensor ? 'Tippen zeigt den Zustand des Melders.' : 'Tippen schaltet, Doppeltippen oder langes Drücken öffnet die Optionen.'} Echte Geräte (z. B. Home Assistant) kommen über einen eigenen Adapter dazu, mit Zugriff nur auf die freigegebenen Geräte.</p>
       <button type="button" className="danger" onClick={onDelete}>
         <Icon name="trash" size={18} /> {SWITCH_LABEL[kind]} entfernen
       </button>

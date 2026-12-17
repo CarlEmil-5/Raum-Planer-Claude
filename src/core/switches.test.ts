@@ -234,7 +234,7 @@ describe('Hauszentrale', () => {
     expect(floors).toHaveLength(1)
     const living = floors[0].rooms.find((r) => r.name === 'Wohnen & Essen')!
     // Licht, 3 Rollläden, 2 Heizkörper, Klimaanlage, 2 Steckdosen, Fernseher
-    expect(living.devices.map((d) => d.kind)).toEqual(['light', 'cover', 'cover', 'cover', 'heater', 'heater', 'ac', 'outlet', 'outlet', 'media'])
+    expect(living.devices.map((d) => d.kind)).toEqual(['light', 'cover', 'cover', 'cover', 'heater', 'heater', 'ac', 'outlet', 'outlet', 'media', 'smoke'])
     const all = floors[0].rooms.flatMap((r) => r.devices)
     expect(all.some((d) => 'kind' in d.item && d.item.kind === 'panel')).toBe(false)
     expect(devicesOfKind(home, ['light'])).toHaveLength(6)

@@ -3,7 +3,7 @@ import { cancelTimer, startTimer, useTimer } from '../../app/automation'
 import { Icon } from '../../app/icons'
 import { useHome, useStore } from '../../app/store'
 import { updateFixture, updateFurniture } from '../../core/commands'
-import { actionLabel, describeState, deviceKindOf, isActive, isFixture, timerTarget, type Controllable } from '../../core/devices'
+import { actionLabel, describeState, deviceKindOf, isActive, isFixture, timerTarget, type Controllable, isSensorKind } from '../../core/devices'
 import { roomOfDevice } from '../../core/hub'
 import type { Floor, ScheduleEntry } from '../../core/model'
 import { describeDays, formatCountdown, newScheduleEntry, WEEKDAYS } from '../../core/schedule'
@@ -55,6 +55,7 @@ function SheetBody({ floor, item, onClose }: { floor: Floor; item: Controllable;
   const setEntry = (id: string, patch: Partial<ScheduleEntry>) => update({ schedule: schedule.map((e) => (e.id === id ? { ...e, ...patch } : e)) })
   const to = s ? timerTarget(s) : 'off'
   const active = s?.kind !== 'cover' && isActive(s)
+  const sensor = isSensorKind(kind)
 
   return (
     <>
@@ -76,72 +77,78 @@ function SheetBody({ floor, item, onClose }: { floor: Floor; item: Controllable;
         <DeviceControl fixture={item} />
       </div>
 
-      <h3>
-        <Icon name="clock" size={16} /> Timer
-      </h3>
-      {timer ? (
-        <div className="timer-run">
-          <span>
-            {actionLabel(kind, timer.to)} in <strong>{formatCountdown(timer.left)}</strong>
-          </span>
-          <button type="button" className="small" onClick={() => cancelTimer(item)}>
-            Abbrechen
-          </button>
-        </div>
+      {sensor ? (
+        <p className="hint">Melder melden nur ihren Zustand, schalten lässt sich hier nichts. In der Demo löst die Schaltfläche oben das Ereignis zum Ausprobieren aus.</p>
       ) : (
         <>
-          <p className="hint">{actionLabel(kind, to)} nach</p>
-          <div className="chips timer-chips" role="group" aria-label={`${actionLabel(kind, to)} nach`}>
-            {TIMER_MINUTES.map((m) => (
-              <button key={m} type="button" className="chip" onClick={() => startTimer(item, m, to)}>
-                {minutesLabel(m)}
-              </button>
-            ))}
+        <h3>
+          <Icon name="clock" size={16} /> Timer
+        </h3>
+        {timer ? (
+          <div className="timer-run">
+            <span>
+              {actionLabel(kind, timer.to)} in <strong>{formatCountdown(timer.left)}</strong>
+            </span>
+            <button type="button" className="small" onClick={() => cancelTimer(item)}>
+              Abbrechen
+            </button>
           </div>
+        ) : (
+          <>
+            <p className="hint">{actionLabel(kind, to)} nach</p>
+            <div className="chips timer-chips" role="group" aria-label={`${actionLabel(kind, to)} nach`}>
+              {TIMER_MINUTES.map((m) => (
+                <button key={m} type="button" className="chip" onClick={() => startTimer(item, m, to)}>
+                  {minutesLabel(m)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        <h3>Zeitplan</h3>
+        {schedule.length === 0 && <p className="hint">Noch keine festen Zeiten.</p>}
+        <ul className="schedule">
+          {schedule.map((e) => (
+            <li key={e.id} className={e.enabled === false ? 'off' : ''}>
+              <div className="row">
+                <input type="time" value={e.time} aria-label="Uhrzeit" onChange={(ev) => /^\d\d:\d\d$/.test(ev.target.value) && setEntry(e.id, { time: ev.target.value })} />
+                <select value={e.action} aria-label="Aktion" onChange={(ev) => setEntry(e.id, { action: ev.target.value as 'on' | 'off' })}>
+                  <option value="on">{actionLabel(kind, 'on')}</option>
+                  <option value="off">{actionLabel(kind, 'off')}</option>
+                </select>
+                <label className="check" title="Aktiv">
+                  <input type="checkbox" checked={e.enabled !== false} onChange={(ev) => setEntry(e.id, { enabled: ev.target.checked })} />
+                  <span className="sr-only">Aktiv</span>
+                </label>
+                <button type="button" className="icon-btn" aria-label="Zeit löschen" onClick={() => update({ schedule: schedule.filter((x) => x.id !== e.id) })}>
+                  <Icon name="trash" size={18} />
+                </button>
+              </div>
+              <div className="days" role="group" aria-label={`Tage: ${describeDays(e.days)}`}>
+                {WEEKDAYS.map((w) => {
+                  const on = e.days.includes(w.day)
+                  return (
+                    <button key={w.day} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => setEntry(e.id, { days: on ? e.days.filter((d) => d !== w.day) : [...e.days, w.day] })}>
+                      {w.short}
+                    </button>
+                  )
+                })}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="row">
+          <button type="button" className="small" onClick={() => update({ schedule: [...schedule, newScheduleEntry('on')] })}>
+            <Icon name="plus" size={16} /> {actionLabel(kind, 'on')}
+          </button>
+          <button type="button" className="small" onClick={() => update({ schedule: [...schedule, newScheduleEntry('off')] })}>
+            <Icon name="plus" size={16} /> {actionLabel(kind, 'off')}
+          </button>
+        </div>
+        <p className="hint">Timer und Zeitplan laufen in der Demo, solange die App offen ist. Mit echten Geräten übernimmt das später die Zentrale.</p>
         </>
       )}
-
-      <h3>Zeitplan</h3>
-      {schedule.length === 0 && <p className="hint">Noch keine festen Zeiten.</p>}
-      <ul className="schedule">
-        {schedule.map((e) => (
-          <li key={e.id} className={e.enabled === false ? 'off' : ''}>
-            <div className="row">
-              <input type="time" value={e.time} aria-label="Uhrzeit" onChange={(ev) => /^\d\d:\d\d$/.test(ev.target.value) && setEntry(e.id, { time: ev.target.value })} />
-              <select value={e.action} aria-label="Aktion" onChange={(ev) => setEntry(e.id, { action: ev.target.value as 'on' | 'off' })}>
-                <option value="on">{actionLabel(kind, 'on')}</option>
-                <option value="off">{actionLabel(kind, 'off')}</option>
-              </select>
-              <label className="check" title="Aktiv">
-                <input type="checkbox" checked={e.enabled !== false} onChange={(ev) => setEntry(e.id, { enabled: ev.target.checked })} />
-                <span className="sr-only">Aktiv</span>
-              </label>
-              <button type="button" className="icon-btn" aria-label="Zeit löschen" onClick={() => update({ schedule: schedule.filter((x) => x.id !== e.id) })}>
-                <Icon name="trash" size={18} />
-              </button>
-            </div>
-            <div className="days" role="group" aria-label={`Tage: ${describeDays(e.days)}`}>
-              {WEEKDAYS.map((w) => {
-                const on = e.days.includes(w.day)
-                return (
-                  <button key={w.day} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => setEntry(e.id, { days: on ? e.days.filter((d) => d !== w.day) : [...e.days, w.day] })}>
-                    {w.short}
-                  </button>
-                )
-              })}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <div className="row">
-        <button type="button" className="small" onClick={() => update({ schedule: [...schedule, newScheduleEntry('on')] })}>
-          <Icon name="plus" size={16} /> {actionLabel(kind, 'on')}
-        </button>
-        <button type="button" className="small" onClick={() => update({ schedule: [...schedule, newScheduleEntry('off')] })}>
-          <Icon name="plus" size={16} /> {actionLabel(kind, 'off')}
-        </button>
-      </div>
-      <p className="hint">Timer und Zeitplan laufen in der Demo, solange die App offen ist. Mit echten Geräten übernimmt das später die Zentrale.</p>
 
       <button
         type="button"

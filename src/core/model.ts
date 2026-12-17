@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
  */
 
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() })
 export type Vec2 = z.infer<typeof Vec2>
@@ -81,8 +81,11 @@ export const Furniture = z.object({
 })
 export type Furniture = z.infer<typeof Furniture>
 
-/** panel = Hauspanel (Tablet an der Wand), öffnet die Hauszentrale; heater = Heizkörper mit Thermostat; ac = Klimaanlage (Wandgerät) */
-export const FixtureKind = z.enum(['switch', 'socket', 'light_outlet', 'blind', 'network', 'panel', 'heater', 'ac'])
+/**
+ * panel = Hauspanel (Tablet an der Wand), öffnet die Hauszentrale; heater = Heizkörper mit Thermostat; ac = Klimaanlage (Wandgerät);
+ * contact = Fensterkontakt (meldet offen/zu), smoke = Rauchmelder, motion = Bewegungsmelder
+ */
+export const FixtureKind = z.enum(['switch', 'socket', 'light_outlet', 'blind', 'network', 'panel', 'heater', 'ac', 'contact', 'smoke', 'motion'])
 export type FixtureKind = z.infer<typeof FixtureKind>
 
 
@@ -102,7 +105,7 @@ export const Fixture = z.object({
   side: z.union([z.literal(1), z.literal(-1)]).optional(),
   /** Raum, zu dem der Schalter gehört (Lichtschalter schalten dessen Licht) */
   roomId: Id.optional(),
-  /** Gesteuerte Fenster (Öffnungs-IDs) bei Rollladenschaltern */
+  /** Gesteuerte bzw. überwachte Fenster (Öffnungs-IDs) bei Rollladenschaltern und Fensterkontakten */
   targets: z.array(Id).optional(),
   /** Licht lässt sich dimmen */
   dimmable: z.boolean().optional(),

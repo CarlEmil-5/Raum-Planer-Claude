@@ -5,7 +5,7 @@ import { demoTv, isTvShape, type DeviceState } from './devices'
 import { createHome, newId, type Home } from './model'
 
 /** Stand der Vorlage. Erhöhen, wenn die Beispielwohnung neue Funktionen zeigt: gespeicherte Beispielwohnungen werden dann beim Öffnen erneuert. */
-export const SAMPLE_VERSION = 5
+export const SAMPLE_VERSION = 6
 
 /**
  * Beispielwohnung (ca. 75 m²) zum Ausprobieren: Wände, Räume, Türen, Fenster und Möbel.
@@ -110,6 +110,15 @@ export function createSampleHome(now = new Date()): Home {
   sw('socket', wKitchen, 2.5, 6.2, 2.5)
   sw('socket', wBedLiving, 2.0, 2.0, 4.7)
   sw('socket', wBotOffice, 0.4, 9.6, 7.3)
+  // Fensterkontakte neben den Fenstern von Schlafzimmer, Bad und Arbeitszimmer (knapp unter dem Fenstersturz)
+  sw('contact', wBotBed, 3.4, 2.5, 7.3)
+  sw('contact', wBotBath, 0.75, 6.25, 7.3)
+  sw('contact', wBotOffice, 1.95, 8.75, 7.3)
+  // Rauchmelder in Schlafzimmer, Wohnzimmer und Flur (Pflicht in Schlafräumen und Fluren), Bewegungsmelder am Eingang
+  sw('smoke', wLeftBed, 1.5, 0.2, 6.0)
+  sw('smoke', wBedLiving, 0.6, 0.6, 4.3)
+  sw('smoke', wHallOffice, 2.2, 9.7, 4.3)
+  sw('motion', wEntry, 1.4, 9.8, 3.75)
   // Hauspanel (Tablet) im Flur zwischen Bad- und Arbeitszimmertür: öffnet die Hauszentrale.
   // Liegt so, dass man es sieht, sobald man den Flur betritt
   sw('panel', wHallOffice, 0.2, 7.7, 4.3)

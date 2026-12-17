@@ -3,7 +3,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { deviceState, press } from '../../app/devices'
 import { pressCancel, pressEnd, pressStart } from '../../app/gestures'
-import { isClimate, TEMP_RANGE, tapOpensOptions, type ClimateState, type Controllable } from '../../core/devices'
+import { isClimate, isSensor, TEMP_RANGE, tapOpensOptions, type ClimateState, type Controllable } from '../../core/devices'
 import { fixturePose, isSwitch } from '../../core/fixtures'
 import * as THREE from 'three'
 import { furnitureParts, type Part } from '../../core/catalog'
@@ -363,6 +363,57 @@ function SwitchModel({ fx, floor, ctx }: { fx: Fixture; floor: Floor; ctx: Ctx }
         <Rocker tilt={moving === 'down' ? 0.22 : 0} size={[0.064, 0.032]} y={-0.018} f={rocker} arrow="down" />
         <Led y={-0.042} color="#6fb4ff" on={moving !== null} />
         <HitArea w={0.2} h={0.22} />
+      </group>
+    )
+  }
+
+  if (fx.kind === 'smoke' || fx.kind === 'motion' || fx.kind === 'contact') {
+    const alert = isSensor(st) && st.active
+    const white: Finish = sel ? plate : modern ? { color: '#f7f6f2', roughness: 0.45 } : { color: CLAY.soft, roughness: 1 }
+    return (
+      <group position={pos} rotation={rot} {...gestures}>
+        {fx.kind === 'smoke' && (
+          <>
+            {/* Rauchmelder: flache runde Dose mit Lüftungsschlitzen und Kontrollleuchte */}
+            <mesh position={[0, 0, 0.017]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.05, 0.052, 0.034, 40]} />
+              <Mat f={white} />
+            </mesh>
+            <mesh position={[0, 0, 0.0345]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.03, 0.002, 8, 32]} />
+              <meshStandardMaterial color="#d9d6cf" roughness={0.6} />
+            </mesh>
+            <mesh position={[0.018, -0.018, 0.035]}>
+              <sphereGeometry args={[0.003, 10, 10]} />
+              <meshStandardMaterial color="#331111" emissive="#ff2a2a" emissiveIntensity={alert ? 4 : 0.4} />
+            </mesh>
+          </>
+        )}
+        {fx.kind === 'motion' && (
+          <>
+            {/* Bewegungsmelder: kleines Gehäuse mit Linsenkuppel */}
+            <RoundedBox args={[0.07, 0.09, 0.04]} radius={0.008} smoothness={2} position={[0, 0, 0.02]} castShadow>
+              <Mat f={white} />
+            </RoundedBox>
+            <mesh position={[0, -0.008, 0.04]}>
+              <sphereGeometry args={[0.022, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
+              <meshStandardMaterial color={alert ? '#ffcf8a' : '#e9e6e0'} emissive="#ff9a2a" emissiveIntensity={alert ? 0.8 : 0} roughness={0.2} transparent opacity={0.9} />
+            </mesh>
+          </>
+        )}
+        {fx.kind === 'contact' && (
+          <>
+            {/* Fensterkontakt: Sender und Magnet, schmal nebeneinander */}
+            <RoundedBox args={[0.022, 0.075, 0.014]} radius={0.003} smoothness={2} position={[-0.016, 0, 0.007]} castShadow>
+              <Mat f={white} />
+            </RoundedBox>
+            <RoundedBox args={[0.012, 0.045, 0.01]} radius={0.002} smoothness={2} position={[0.01, 0, 0.005]}>
+              <Mat f={white} />
+            </RoundedBox>
+            <Led y={0.028} color={alert ? '#ffb020' : '#3ddc6a'} on />
+          </>
+        )}
+        <HitArea w={0.18} h={0.18} />
       </group>
     )
   }
