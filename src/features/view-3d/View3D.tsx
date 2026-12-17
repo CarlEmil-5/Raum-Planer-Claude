@@ -10,6 +10,8 @@ import { panelInReach, panelSpots, roomAt, solidSegments, spawnPoint, type Panel
 import { useStore } from '../../app/store'
 import { deviceState, useDeviceVersion } from '../../app/devices'
 import { roomLighting, shutterClosure } from '../../core/devices'
+import { atHour, daylightAt, formatHour, STANDARD_DAYLIGHT, type Daylight } from '../../core/daylight'
+import { exportAr } from './ar'
 import { FloorModel } from './Building'
 import { SURFACES } from './materials'
 import { EYE, WalkControls, type Pose } from './WalkControls'
@@ -62,20 +64,24 @@ function CameraRig({ target, radius }: { target: THREE.Vector3; radius: number }
   return null
 }
 
-function Lights({ center, radius, modern, walking }: { center: THREE.Vector3; radius: number; modern: boolean; walking: boolean }) {
-  // Sonne von Südwesten, tief genug, dass sie durch die Fenster scheint
-  const sun: [number, number, number] = [center.x - radius * 0.6, center.y + radius * 0.9 + 6, center.z + radius * 0.8]
+function Lights({ center, radius, modern, walking, day }: { center: THREE.Vector3; radius: number; modern: boolean; walking: boolean; day: Daylight }) {
+  // Sonne nach dem Sonnenstand der gewählten Uhrzeit; darunter bleibt sie knapp über dem Horizont, ist dann aber aus
+  const dist = radius * 1.4 + 10
+  const up = Math.max(day.dir.y, 0.08)
+  const sun: [number, number, number] = [center.x + day.dir.x * dist, center.y + up * dist, center.z + day.dir.z * dist]
   const r = radius * 0.9 + 2
+  const sunColor = new THREE.Color(modern ? '#fff6ea' : '#ffffff').lerp(new THREE.Color('#ffa25e'), day.warm * 0.6)
+  const sky = day.sky
   return (
     <>
       {/* Innen fehlt der Himmel über einem, daher drinnen mehr Grundhelligkeit (wie Licht, das von Wänden zurückgeworfen wird) */}
-      <hemisphereLight args={[modern ? '#fdfbf7' : '#fffaf3', modern ? '#d6ccbb' : '#b9ad9c', modern ? (walking ? 1.1 : 0.85) : 1.15]} />
-      {(!modern || walking) && <ambientLight intensity={walking ? 0.3 : 0.25} color="#fbf8f3" />}
+      <hemisphereLight args={[modern ? '#fdfbf7' : '#fffaf3', modern ? '#d6ccbb' : '#b9ad9c', (modern ? (walking ? 1.1 : 0.85) : 1.15) * sky]} />
+      {(!modern || walking) && <ambientLight intensity={(walking ? 0.3 : 0.25) * Math.max(sky, 0.35)} color={sky < 0.4 ? '#aab8d6' : '#fbf8f3'} />}
       <directionalLight
-        castShadow
+        castShadow={day.sun > 0.01}
         position={sun}
-        intensity={modern ? (walking ? 3 : 2.4) : 1.5}
-        color={modern ? '#fff6ea' : '#ffffff'}
+        intensity={(modern ? (walking ? 3 : 2.4) : 1.5) * day.sun}
+        color={sunColor}
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0003}
         shadow-normalBias={0.025}
@@ -83,10 +89,59 @@ function Lights({ center, radius, modern, walking }: { center: THREE.Vector3; ra
         shadow-camera-right={r}
         shadow-camera-top={r}
         shadow-camera-bottom={-r}
-        shadow-camera-far={r * 4 + 40}
+        shadow-camera-far={dist * 2 + r * 2}
         target-position={[center.x, 0, center.z]}
       />
     </>
+  )
+}
+
+/** Spiegelungen und Umgebungslicht folgen der Tageszeit */
+function EnvironmentLevel({ level }: { level: number }) {
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    get().scene.environmentIntensity = level
+  }, [get, level])
+  return null
+}
+
+/** Garten vor den Fenstern im Rundgang: Rasen, Hecke und ein paar Bäume, fest verteilt um das Haus */
+function Garden({ center, radius, elevation, night }: { center: THREE.Vector3; radius: number; elevation: number; night: boolean }) {
+  const trees = useMemo(() => {
+    const list: { x: number; z: number; s: number }[] = []
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + (i % 3) * 0.17
+      const d = radius + 4 + ((i * 37) % 7)
+      list.push({ x: center.x + Math.cos(a) * d, z: center.z + Math.sin(a) * d, s: 0.8 + ((i * 53) % 5) * 0.12 })
+    }
+    return list
+  }, [center, radius])
+  const grass = night ? '#2c3a2a' : '#7f9f62'
+  const leaf = night ? '#22301f' : '#4f7a3d'
+  return (
+    <group position={[0, elevation, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[center.x, -0.09, center.z]} receiveShadow>
+        <circleGeometry args={[radius * 4 + 40, 48]} />
+        <meshStandardMaterial color={grass} roughness={1} />
+      </mesh>
+      {/* Terrasse aus hellem Stein direkt am Haus, damit die Wände nicht im Rasen stehen */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[center.x, -0.085, center.z]} receiveShadow>
+        <circleGeometry args={[radius + 1.2, 48]} />
+        <meshStandardMaterial color={night ? '#5d5a55' : '#cfc8bb'} roughness={0.95} />
+      </mesh>
+      {trees.map((t, i) => (
+        <group key={i} position={[t.x, 0, t.z]} scale={t.s}>
+          <mesh position={[0, 0.9, 0]} castShadow>
+            <cylinderGeometry args={[0.12, 0.16, 1.8, 8]} />
+            <meshStandardMaterial color="#6b5440" roughness={1} />
+          </mesh>
+          <mesh position={[0, 2.6, 0]} castShadow>
+            <icosahedronGeometry args={[1.3, 1]} />
+            <meshStandardMaterial color={leaf} roughness={0.95} flatShading />
+          </mesh>
+        </group>
+      ))}
+    </group>
   )
 }
 
@@ -212,6 +267,25 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   const leaveWalk = useStore((s) => s.leaveWalk)
   const setFloor = useStore((s) => s.setFloor)
   const modern = look === 'modern'
+  // Tageszeit: null = gewohnte Darstellung (Tageslicht), sonst Sonnenstand zur gewählten Stunde von heute
+  const [hour, setHour] = useState<number | null>(null)
+  const [clock] = useState(() => new Date())
+  const day = useMemo(() => (hour === null ? STANDARD_DAYLIGHT : daylightAt(atHour(hour, clock))), [hour, clock])
+  const shownHour = hour ?? 12
+  const building = useRef<THREE.Group>(null)
+  const [arBusy, setArBusy] = useState(false)
+  const [arNote, setArNote] = useState('')
+  const startAr = async () => {
+    if (!building.current || arBusy) return
+    setArBusy(true)
+    try {
+      setArNote(await exportAr(building.current, home.name))
+    } catch {
+      setArNote('Das 3D-Modell ließ sich nicht erstellen.')
+    } finally {
+      setArBusy(false)
+    }
+  }
   // Licht und Rollläden folgen dem Gerätezustand
   const deviceVersion = useDeviceVersion()
 
@@ -299,16 +373,19 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
           onIncline={() => setDpr((d) => Math.min(window.devicePixelRatio || 1, 1.75, +(d + 0.25).toFixed(2)))}
           onFallback={() => setDpr(1)}
         />
-        <color attach="background" args={[modern ? '#ebe7e0' : '#dcd6cc']} />
-        {walking && modern && <Sky distance={4500} sunPosition={[-0.6, 0.5, 0.8]} turbidity={6} rayleigh={1.2} mieCoefficient={0.004} />}
-        <Lights center={view.target} radius={view.radius} modern={modern} walking={walking} />
+        <color attach="background" args={[new THREE.Color(modern ? '#ebe7e0' : '#dcd6cc').lerp(new THREE.Color('#1b2130'), 1 - day.sky).getStyle()]} />
+        {walking && modern && day.sky > 0.35 && <Sky distance={4500} sunPosition={[day.dir.x, Math.max(day.dir.y, 0.02), day.dir.z]} turbidity={6} rayleigh={1.2 + day.warm * 1.5} mieCoefficient={0.004} />}
+        <Lights center={view.target} radius={view.radius} modern={modern} walking={walking} day={day} />
         {modern && <StudioEnvironment />}
+        <EnvironmentLevel level={0.12 + 0.88 * day.sky} />
+        {walking && modern && <Garden center={view.target} radius={view.radius} elevation={current.elevation} night={day.sky < 0.35} />}
         {!walking && (
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[view.target.x, Math.min(...floors.map((f) => f.elevation)) - 0.081, view.target.z]} receiveShadow>
             <circleGeometry args={[view.radius * 3 + 20, 64]} />
-            <meshStandardMaterial color={modern ? SURFACES.ground.color : '#dcd6cc'} roughness={1} />
+            <meshStandardMaterial color={new THREE.Color(modern ? SURFACES.ground.color : '#dcd6cc').lerp(new THREE.Color('#252a35'), 1 - day.sky).getStyle()} roughness={1} />
           </mesh>
         )}
+        <group ref={building}>
         {floors.map((f) => (
           <FloorModel
             key={f.id}
@@ -333,6 +410,7 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
             }}
           />
         ))}
+        </group>
         {walking && start ? (
           <WalkControls key={walkRoomId} start={start} segments={segments} elevation={current.elevation} input={input} flyIn={flyIn} onPose={setPose} />
         ) : (
@@ -390,6 +468,25 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
             </button>
           </>
         )}
+        <label className={`chip daytime${hour === null ? '' : ' on'}`} title="Tageszeit: Sonnenstand und Licht">
+          <Icon name={day.sun > 0.05 ? 'sun' : 'moon'} size={16} />
+          <input type="range" min={0} max={23.75} step={0.25} value={shownHour} onChange={(e) => setHour(Number(e.target.value))} aria-label="Tageszeit" />
+          <span>{hour === null ? 'Tag' : formatHour(shownHour)}</span>
+        </label>
+        {hour === null ? (
+          <button type="button" className="chip" onClick={() => setHour(Math.round((clock.getHours() + clock.getMinutes() / 60) * 4) / 4)} title="Licht wie jetzt draußen">
+            Jetzt
+          </button>
+        ) : (
+          <button type="button" className="chip" onClick={() => setHour(null)} title="Gewohnte Darstellung bei Tageslicht">
+            Standard
+          </button>
+        )}
+        {!walking && (
+          <button type="button" className="chip" onClick={startAr} disabled={arBusy} title="Wohnung als Miniatur in der echten Umgebung ansehen (iPhone und iPad)">
+            <Icon name="cube" size={16} /> {arBusy ? 'Erstelle …' : 'In AR ansehen'}
+          </button>
+        )}
         <div className="seg look" role="group" aria-label="Darstellung">
           <button type="button" className={modern ? 'on' : ''} onClick={() => setLook('modern')}>
             Modern
@@ -427,7 +524,7 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
           {!nearPanel && <p className="tip">{coarse ? 'Ziehen schaut umher, Joystick läuft, Boden antippen geht dorthin.' : 'Ziehen schaut umher. Laufen mit W A S D oder Pfeiltasten, Boden anklicken geht dorthin.'}</p>}
         </>
       )}
-      {!walking && <p className="tip">Raum antippen, um hineinzugehen. Ziehen dreht, zwei Finger zoomen.</p>}
+      {!walking && <p className="tip">{arNote || 'Raum antippen, um hineinzugehen. Ziehen dreht, zwei Finger zoomen.'}</p>}
       {walking && current.rooms.length === 0 && <p className="tip">Diese Etage hat noch keine Räume.</p>}
       {/* Für Bildschirmleser: aktueller Raum */}
       <span className="sr-only" aria-live="polite">

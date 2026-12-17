@@ -614,3 +614,10 @@ button.label3d.lit { background: color-mix(in srgb, #ffe2a8 55%, #fff); }
 .switches li.ac.lit { background: var(--cool-soft); }
 .switches li.ac.lit .sw-name .icon { color: var(--cool); }
 .room-climate .rc-now strong, .room-climate .rc-now small { white-space: nowrap; }
+
+/* 3D: Tageszeit-Regler */
+.overlay-3d .chip.daytime { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; }
+.overlay-3d .chip.daytime input { width: 110px; accent-color: #f2a33a; }
+.overlay-3d .chip.daytime span { font-variant-numeric: tabular-nums; min-width: 40px; font-weight: 600; color: var(--ink); }
+.overlay-3d .chip.daytime.on { border-color: #f2a33a; }
+@media (max-width: 760px) { .overlay-3d .chip.daytime input { width: 72px; } }

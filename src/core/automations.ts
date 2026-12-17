@@ -18,15 +18,18 @@ const RAD = Math.PI / 180
  * Sonnenaufgang und -untergang am Kalendertag von day (Ortszeit), nach der NOAA-Näherung (± 2 min).
  * Gibt undefined zurück, wenn die Sonne an dem Tag nicht auf- oder untergeht (Polargebiete).
  */
-export function sunTimes(day: Date, loc = DEFAULT_LOCATION): { sunrise: Date; sunset: Date } | undefined {
-  const y = day.getFullYear()
-  const m = day.getMonth()
-  const d = day.getDate()
-  const midnightUtc = Date.UTC(y, m, d)
-  const n = Math.round((midnightUtc - Date.UTC(y, 0, 1)) / 86_400_000) + 1
+/** Sonnendeklination (rad) und Zeitgleichung (min) für den Kalendertag, NOAA-Näherung */
+export function solarDay(day: Date): { decl: number; eqTime: number; midnightUtc: number } {
+  const midnightUtc = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())
+  const n = Math.round((midnightUtc - Date.UTC(day.getFullYear(), 0, 1)) / 86_400_000) + 1
   const g = ((2 * Math.PI) / 365) * (n - 1)
   const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g))
   const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g)
+  return { decl, eqTime, midnightUtc }
+}
+
+export function sunTimes(day: Date, loc = DEFAULT_LOCATION): { sunrise: Date; sunset: Date } | undefined {
+  const { decl, eqTime, midnightUtc } = solarDay(day)
   const lat = loc.lat * RAD
   const cosHa = Math.cos(90.833 * RAD) / (Math.cos(lat) * Math.cos(decl)) - Math.tan(lat) * Math.tan(decl)
   if (cosHa < -1 || cosHa > 1) return undefined
