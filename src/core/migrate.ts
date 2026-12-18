@@ -23,5 +23,7 @@ export function migrateHome(raw: unknown): Home {
   if (version <= 6) data = { ...data, schemaVersion: 7 }
   // 7 → 8: Automationen und Urlaubsmodus am Haus, sonst unverändert
   if (version <= 7) data = { ...data, schemaVersion: 8 }
+  // 8 → 9: Räume mit Wandfarbe, Bodenbelag, Außenbereich, Dach und Sternenhimmel, Etagen mit Fassadenfarbe, sonst unverändert
+  if (version <= 8) data = { ...data, schemaVersion: 9 }
   return Home.parse(data)
 }

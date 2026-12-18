@@ -131,11 +131,14 @@ export function switchOnWall(floor: Floor, kind: SwitchKind, wall: Wall, along: 
   // Liegt auf der getippten Seite kein Raum, aber auf der anderen, kommt der Schalter dorthin
   const face = (s: 1 | -1) => ({ x: base.x + n.x * (wall.thickness / 2) * s, y: base.y + n.y * (wall.thickness / 2) * s })
   const nrm = (s: 1 | -1) => ({ x: n.x * s, y: n.y * s })
-  if (!roomInFront(floor, face(side), nrm(side)) && roomInFront(floor, face(-side as 1 | -1), nrm(-side as 1 | -1))) side = -side as 1 | -1
+  const watchesWindow = kind === 'blind' || kind === 'contact'
+  const front = (s: 1 | -1) => roomInFront(floor, face(s), nrm(s))
+  if (!front(side) && front(-side as 1 | -1)) side = -side as 1 | -1
+  // Rollladenschalter und Fensterkontakte gehören nach innen, auch wenn draußen ein Garten oder eine Terrasse liegt
+  else if (watchesWindow && front(side)?.outdoor && front(-side as 1 | -1) && !front(-side as 1 | -1)?.outdoor) side = -side as 1 | -1
   const point = face(side)
   const room = roomInFront(floor, point, nrm(side))
   const label = SWITCH_LABEL[kind]
-  const watchesWindow = kind === 'blind' || kind === 'contact'
   const win = watchesWindow && room ? nearestWindow(floor, room.id, point) : undefined
   const gap = BELOW_CEILING[kind]
   return {

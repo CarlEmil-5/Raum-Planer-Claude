@@ -57,7 +57,8 @@ describe('Automationen', () => {
     const [sunset, motion] = home.automations!
     expect(describeAutomation(home, sunset)).toEqual({ when: 'Täglich, bei Sonnenuntergang', then: 'Alle Rollläden runterfahren' })
     expect(describeAutomation(home, motion)).toEqual({ when: 'Bewegungsmelder Flur: Bewegung erkannt', then: 'Licht Flur einschalten' })
-    expect(actionSteps(home, sunset.action)).toHaveLength(7)
+    // 11 Rollläden und die Poolabdeckung
+    expect(actionSteps(home, sunset.action)).toHaveLength(12)
     const [step] = actionSteps(home, motion.action)
     expect(step.action).toEqual({ type: 'turn_on' })
     expect(describeAutomation(home, auto({ trigger: { type: 'sun', event: 'sunrise', offset: -15, days: [1, 2, 3, 4, 5] }, action: { type: 'scene', scene: 'morning' } }))).toEqual({
@@ -112,7 +113,8 @@ describe('Urlaubsmodus', () => {
     const heats = (d: Date) => vacationSteps(home, d, stateOf).filter((s) => s.action.type === 'set_temperature')
     expect(heats(new Date(2026, 11, 20, 15, 59))).toEqual([])
     const h = heats(new Date(2026, 11, 20, 16, 0))
-    expect(h.length).toBe(6)
+    // Sechs Heizkörper unten, einer im Gästezimmer
+    expect(h.length).toBe(7)
     expect(h[0].action).toEqual({ type: 'set_temperature', value: PREHEAT_TEMP })
     expect(vacationSteps(base, new Date(2026, 11, 20, 16, 0), stateOf)).toEqual([])
     expect(vacationStartSteps(home).length).toBeGreaterThan(10)

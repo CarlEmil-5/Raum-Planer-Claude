@@ -25,7 +25,8 @@ describe('Sprachbefehle', () => {
 
   it('alle Rollläden runter, Rollladen im Schlafzimmer hoch', () => {
     const r = parseVoiceCommand('Alle Rollläden runter', home)
-    expect(r.steps).toHaveLength(7)
+    // 11 Rollläden und die Poolabdeckung
+    expect(r.steps).toHaveLength(12)
     expect(r.steps.every((s) => s.action.type === 'close')).toBe(true)
     const bed = parseVoiceCommand('Rollladen im Schlafzimmer hoch', home)
     expect(bed.steps).toHaveLength(1)

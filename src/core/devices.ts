@@ -101,7 +101,7 @@ export type Controllable = Fixture | Furniture
 export const isFixture = (f: Controllable): f is Fixture => 'kind' in f
 
 export function deviceKindOf(f: Controllable): DeviceKind {
-  if (!isFixture(f)) return 'media'
+  if (!isFixture(f)) return deviceShapeKind(f.shape) ?? 'media'
   if (f.kind === 'blind') return 'cover'
   if (f.kind === 'socket') return 'outlet'
   if (f.kind === 'heater' || f.kind === 'ac') return f.kind
@@ -329,11 +329,26 @@ export const tapOpensOptions = (f: Controllable): boolean => {
   return isClimateKind(k) || isSensorKind(k)
 }
 
-/** Möbel, die ein steuerbares Gerät sind (Smart-TV) */
-export const isTvShape = (shape: string) => shape === 'tv' || shape === 'tv-wall'
+/** Möbel, die ein steuerbares Gerät sind: Smart-TV, Kinoleinwand und PC-Bildschirm (Medien), Pool mit Rollabdeckung (wie ein Rollladen) */
+export const isTvShape = (shape: string) => shape === 'tv' || shape === 'tv-wall' || shape === 'cinema-screen' || shape === 'monitor'
+
+/** Geräteart eines Möbels, das ein Gerät sein kann; sonst undefined */
+export function deviceShapeKind(shape: string): DeviceKind | undefined {
+  if (isTvShape(shape)) return 'media'
+  if (shape === 'pool') return 'cover'
+  return undefined
+}
 
 /** Demo-Fernseher, Namensschema wie bei Home Assistant */
 export const demoTv = (id: string): DeviceLink => ({ provider: 'demo', ref: `media_player.${id.slice(0, 8)}` })
+
+/** Demo-Gerät passend zur Möbelform (Fernseher, Leinwand, Bildschirm, Poolabdeckung), sonst undefined */
+export function demoDeviceFor(shape: string, id: string): DeviceLink | undefined {
+  const kind = deviceShapeKind(shape)
+  if (kind === 'media') return demoTv(id)
+  if (kind === 'cover') return { provider: 'demo', ref: `cover.${id.slice(0, 8)}` }
+  return undefined
+}
 
 /** Ist das Gerät gerade „aktiv“ (Licht, Steckdose, Fernseher, Heizung oder Klimaanlage an, Rollladen nicht ganz offen)? */
 export function isActive(s: DeviceState | undefined): boolean {
