@@ -1,5 +1,6 @@
 import { centroid, dist, distToSegment, labelPoint, pointInPolygon, wallPieces } from './geometry'
 import { fixturePose } from './fixtures'
+import { footprint } from './catalog'
 import type { Floor, Room, Vec2 } from './model'
 
 /**
@@ -78,6 +79,10 @@ export function spawnPoint(room: Room, floor: Floor): { pos: Vec2; heading: numb
   // Punkt sicher im Raum (bei L-Formen liegt der Schwerpunkt mitunter außerhalb)
   const mid2 = labelPoint(room.polygon)
   const inside = (p: Vec2) => pointInPolygon(p, room.polygon)
+  // Hohe Möbel (Schrank, Kühlschrank, Stehleuchte) direkt vor der Nase verdecken den Blick in den Raum
+  const tall = floor.furniture.filter((f) => f.size.h > 0.9 && pointInPolygon(f.position, room.polygon)).map((f) => footprint(f.position, f.rotation, f.size.w + 0.3, f.size.d + 0.3))
+  const blocked = (q: Vec2, h: number) => [0, 0.4, 0.8, 1.2].some((t) => tall.some((fp) => pointInPolygon({ x: q.x + Math.sin(h) * t, y: q.y + Math.cos(h) * t }, fp)))
+  let first: { pos: Vec2; heading: number } | undefined
   for (const o of floor.openings) {
     if (o.kind === 'window') continue
     const w = floor.walls.find((x) => x.id === o.wallId)
@@ -95,10 +100,20 @@ export function spawnPoint(room: Room, floor: Floor): { pos: Vec2; heading: numb
       const off = Math.atan2(Math.sin(toMid - into), Math.cos(toMid - into))
       const h = Math.abs(off) < Math.PI / 3 ? toMid : into + Math.sign(off) * (Math.PI / 4)
       const step = Math.min(0.75, Math.max(0, dist(p, mid2) - 0.6))
-      const q = { x: p.x + Math.sin(h) * step, y: p.y + Math.cos(h) * step }
-      return { pos: inside(q) ? q : p, heading: h }
+      const at = (st: number, hh: number) => {
+        const q = { x: p.x + Math.sin(hh) * st, y: p.y + Math.cos(hh) * st }
+        return { pos: inside(q) ? q : p, heading: hh }
+      }
+      first ??= at(step, h)
+      // Freien Blick suchen: erst wie geplant, dann etwas weiter oder kürzer hinein, dann leicht gedreht
+      for (const hh of [h, h - 0.5, h + 0.5])
+        for (const st of [step, 0.3, 1.2]) {
+          const spot = at(st, hh)
+          if (!blocked(spot.pos, hh)) return spot
+        }
     }
   }
+  if (first) return first
   // Ecke mit dem größten Abstand zur Mitte, 35 % zur Mitte hin
   const corner = [...room.polygon].sort((a, b) => dist(b, c) - dist(a, c))[0]
   const p = { x: corner.x + (c.x - corner.x) * 0.35, y: corner.y + (c.y - corner.y) * 0.35 }

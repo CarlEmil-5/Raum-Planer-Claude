@@ -66,25 +66,32 @@ function CameraRig({ target, radius }: { target: THREE.Vector3; radius: number }
   return null
 }
 
-function Lights({ center, radius, modern, walking, day }: { center: THREE.Vector3; radius: number; modern: boolean; walking: boolean; day: Daylight }) {
+/**
+ * Sonne und Himmelslicht. Der Schattenbereich der Sonne umfasst immer das ganze Grundstück (alle Etagen, Garten,
+ * Pool), damit auch im Rundgang Bäume, Schirme und das Obergeschoss Schatten werfen. sharp = feinere Schattenkarte
+ * auf Geräten mit Maus (Laptop), auf Touch-Geräten reicht die kleinere.
+ */
+function Lights({ center, radius, modern, walking, day, sharp, outside }: { center: THREE.Vector3; radius: number; modern: boolean; walking: boolean; day: Daylight; sharp: boolean; outside: boolean }) {
   // Sonne nach dem Sonnenstand der gewählten Uhrzeit; darunter bleibt sie knapp über dem Horizont, ist dann aber aus
   const dist = radius * 1.4 + 10
   const up = Math.max(day.dir.y, 0.08)
   const sun: [number, number, number] = [center.x + day.dir.x * dist, center.y + up * dist, center.z + day.dir.z * dist]
-  const r = radius * 0.9 + 2
+  const r = radius * 0.75 + 3
   const sunColor = new THREE.Color(modern ? '#fff6ea' : '#ffffff').lerp(new THREE.Color('#ffa25e'), day.warm * 0.6)
   const sky = day.sky
   return (
     <>
       {/* Innen fehlt der Himmel über einem, daher drinnen mehr Grundhelligkeit (wie Licht, das von Wänden zurückgeworfen wird) */}
-      <hemisphereLight args={[modern ? '#fdfbf7' : '#fffaf3', modern ? '#d6ccbb' : '#b9ad9c', (modern ? (walking ? 1.1 : 0.85) : 1.15) * sky]} />
+      {/* Draußen (Übersicht, Garten, Dachterrasse) weniger Himmels-Grundlicht und dafür mehr Sonne: so werden Schatten
+          von Haus, Bäumen und Möbeln deutlich sichtbar, ohne dass das Bild dunkler wird */}
+      <hemisphereLight args={[modern ? '#fdfbf7' : '#fffaf3', modern ? '#d6ccbb' : '#b9ad9c', (modern ? (walking && !outside ? 1.1 : 0.62) : 1.15) * sky]} />
       {(!modern || walking) && <ambientLight intensity={(walking ? 0.3 : 0.25) * Math.max(sky, 0.35)} color={sky < 0.4 ? '#aab8d6' : '#fbf8f3'} />}
       <directionalLight
         castShadow={day.sun > 0.01}
         position={sun}
-        intensity={(modern ? (walking ? 3 : 2.4) : 1.5) * day.sun}
+        intensity={(modern ? (outside ? 3.2 : 3) : 1.5) * day.sun}
         color={sunColor}
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={sharp ? [4096, 4096] : [2048, 2048]}
         // Weiche Schattenränder (PCF mit Radius): Sonne wirft keine harten Kanten
         shadow-radius={modern ? 2.5 : 1.5}
         shadow-bias={-0.0003}
@@ -359,6 +366,8 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   // Während des Hineinflugs bleiben höhere Etagen verborgen, sonst fliegt die Kamera sichtbar durch Dach und Decken
   const [flying, setFlying] = useState(true)
   const here = pose && walking ? roomAt(current, pose.pos) : walkRoom
+  // Draußen: Übersicht von oben oder im Rundgang in einem Außenraum (Garten, Terrasse, Dachgarten)
+  const outside = !walking || Boolean(here?.outdoor)
   // Hauspanels: im Rundgang hingehen und dort die Hauszentrale öffnen
   const panels = useMemo(() => panelSpots(current), [current])
   const nearPanel = walking && pose ? panelInReach(current, pose.pos) : undefined
@@ -430,9 +439,9 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
         />
         <color attach="background" args={[new THREE.Color(modern ? '#ebe7e0' : '#dcd6cc').lerp(new THREE.Color('#1b2130'), 1 - day.sky).getStyle()]} />
         {walking && modern && day.sky > 0.35 && <Sky distance={4500} sunPosition={[day.dir.x, Math.max(day.dir.y, 0.02), day.dir.z]} turbidity={6} rayleigh={1.2 + day.warm * 1.5} mieCoefficient={0.004} />}
-        <Lights center={view.target} radius={view.radius} modern={modern} walking={walking} day={day} />
+        <Lights center={site.target} radius={site.radius} modern={modern} walking={walking} day={day} sharp={!coarse} outside={outside} />
         {modern && <StudioEnvironment />}
-        <EnvironmentLevel level={0.12 + 0.88 * day.sky} />
+        <EnvironmentLevel level={(0.12 + 0.88 * day.sky) * (outside ? 0.6 : 1)} />
         {walking && modern && <Garden center={site.target} radius={site.radius} elevation={ground.elevation} night={day.sky < 0.35} holes={groundHoles} yard={yard} />}
         {!walking && (
           <GroundDisc

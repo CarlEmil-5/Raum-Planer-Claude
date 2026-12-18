@@ -7,9 +7,9 @@ import { isClimate, isSensor, TEMP_RANGE, tapOpensOptions, type ClimateState, ty
 import { fixturePose, isSwitch } from '../../core/fixtures'
 import * as THREE from 'three'
 import { furnitureParts, isAnimalArt, type Part } from '../../core/catalog'
-import { bounds, centroid, dist, distToSegment, pointInPolygon, wallPieces } from '../../core/geometry'
+import { bounds, dist, distToSegment, labelPoint, pointInPolygon, wallPieces } from '../../core/geometry'
 import type { Fixture, Floor, FloorSurface, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
-import { ceilingHoles, floorHoles } from '../../core/structures'
+import { ceilingHoles, floorHoles, wallEndExtensions, wallEndJoined } from '../../core/structures'
 import type { Look3d, Selection } from '../../app/store'
 import { animalTexture } from './artTextures'
 import {
@@ -277,8 +277,12 @@ const approach = (cur: number, target: number, rate: number, dt: number) => (Mat
  * damit Schalten keine Shader neu übersetzt und nicht ruckelt.
  */
 function RoomLamp({ room, elevation, height, level, walk }: { room: Room; elevation: number; height: number; level: number; walk: boolean }) {
-  const c = centroid(room.polygon)
+  // Leuchte sicher im Raum (bei L-förmigen Räumen liegt der Schwerpunkt mitunter in der Wand oder im Nachbarraum)
+  const c = labelPoint(room.polygon)
   const b = bounds(room.polygon)!
+  // Reichweite nach Raumgröße: das Licht soll den eigenen Raum füllen, aber nicht durch Wände und Decken
+  // in Nachbarräume und das Stockwerk darüber scheinen (Punktlichter werfen hier keine Schatten)
+  const reach = Math.min(10, Math.max(3.6, Math.hypot(b.max.x - b.min.x, b.max.y - b.min.y) * 0.85))
   const shown = useRef(level)
   const light = useRef<THREE.PointLight>(null)
   const lamp = useRef<THREE.Mesh>(null)
@@ -308,7 +312,7 @@ function RoomLamp({ room, elevation, height, level, walk }: { room: Room; elevat
         <planeGeometry args={[1, 1]} />
         <meshBasicMaterial ref={poolMat} map={glowTexture()} color="#ffad42" transparent opacity={0} depthWrite={false} toneMapped={false} />
       </mesh>
-      <pointLight ref={light} position={[c.x, height - 0.25, c.y]} intensity={0} decay={2} distance={10} color="#ffe2bd" />
+      <pointLight ref={light} position={[c.x, height - 0.25, c.y]} intensity={0} decay={2} distance={reach} color="#ffe2bd" />
     </group>
   )
 }
@@ -809,19 +813,38 @@ function sideColor(ctx: Ctx, probe: Vec2): string {
 }
 
 /** Sechs Materialien einer Wandscheibe: Stirnseiten, oben, unten, Vorder- und Rückseite (Box-Reihenfolge +x, -x, +y, -y, +z, -z) */
-function WallMats({ front, back, end, top, selected, modern }: { front: string; back: string; end: string; top: string; selected: boolean; modern: boolean }) {
+/** Seitliche Laibung einer Öffnung; dir = 1 zeigt in Wandrichtung (+x), -1 entgegen */
+function Reveal({ x, y0, y1, t, dir, color, selected, modern }: { x: number; y0: number; y1: number; t: number; dir: 1 | -1; color: string; selected: boolean; modern: boolean }) {
+  return (
+    <mesh position={[x, (y0 + y1) / 2, 0]} rotation={[0, (dir * Math.PI) / 2, 0]} receiveShadow>
+      <planeGeometry args={[t, y1 - y0]} />
+      <meshStandardMaterial color={selected ? SELECTED : modern ? color : CLAY.wall} roughness={modern ? SURFACES.wall.roughness : 1} />
+    </mesh>
+  )
+}
+
+/** Geschossband an der Fassade */
+const BAND: Finish = { color: '#f3eee6', roughness: 0.7 }
+
+/** Überlappung von Brüstung und Sturz in die Nachbarstücke in m */
+const SEAM = 0.003
+
+function WallMats({ front, back, end, endPlus = end, endMinus = end, hide = [false, false], top, selected, modern }: { front: string; back: string; end: string; endPlus?: string; endMinus?: string; hide?: [boolean, boolean]; top: string; selected: boolean; modern: boolean }) {
   const r = SURFACES.wall.roughness
-  const colors = [end, end, top, top, front, back]
+  // Unterseite (nur an Stürzen über Fenstern und Türen sichtbar) wie die Laibungen, nicht in Fassadenfarbe
+  const colors = [endPlus, endMinus, top, end, front, back]
   return (
     <>
       {colors.map((c, i) => (
-        <meshStandardMaterial key={i} attach={`material-${i}`} color={selected ? SELECTED : modern ? c : CLAY.wall} roughness={modern ? r : 1} />
+        // Stirn-, Ober- und Unterseiten etwas nach hinten versetzt (Tiefe): wo sie genau an eine Wandfläche stoßen,
+        // gewinnt die Wandfläche, statt dass die Kante als helle Linie durchblitzt
+        <meshStandardMaterial key={i} attach={`material-${i}`} color={selected ? SELECTED : modern ? c : CLAY.wall} roughness={modern ? r : 1} polygonOffset={i < 4} polygonOffsetFactor={i < 4 ? 1 : 0} polygonOffsetUnits={i < 4 ? 2 : 0} visible={!(i < 2 && hide[i])} />
       ))}
     </>
   )
 }
 
-function WallModel({ wall, openings, elevation, cut, ctx, drop }: { wall: Wall; openings: Opening[]; elevation: number; cut: number; ctx: Ctx; drop: number }) {
+function WallModel({ wall, openings, elevation, cut, ctx, drop, ext, joined }: { wall: Wall; openings: Opening[]; elevation: number; cut: number; ctx: Ctx; drop: number; ext?: [number, number]; joined?: [boolean, boolean] }) {
   const len = dist(wall.a, wall.b)
   if (len < 1e-6) return null
   const angle = -Math.atan2(wall.b.y - wall.a.y, wall.b.x - wall.a.x)
@@ -832,10 +855,13 @@ function WallModel({ wall, openings, elevation, cut, ctx, drop }: { wall: Wall; 
   const pieces = wallPieces(len, wall.height, openings)
     .map((p) => ({ ...p, top: Math.min(p.top, top) }))
     .filter((p) => p.top - p.bottom > 1e-4)
-    // Ecken schließen: an den Wandenden um die halbe Stärke verlängern
-    .map((p) => ({ ...p, from: p.from < 1e-6 ? -t / 2 : p.from, to: p.to > len - 1e-6 ? len + t / 2 : p.to }))
+    // Brüstungen und Stürze greifen 3 mm in die Nachbarstücke, sonst blitzt an der Fuge die helle Laibung als Linie durch
+    .map((p) => (p.bottom > 1e-6 || p.top < wall.height - 1e-6 ? { ...p, from: p.from > 1e-6 ? p.from - SEAM : p.from, to: p.to < len - 1e-6 ? p.to + SEAM : p.to } : p))
+    // Ecken und Stöße schließen (siehe wallEndExtensions)
+    .map((p) => ({ ...p, from: p.from < 1e-6 ? -(ext?.[0] ?? t / 2) : p.from, to: p.to > len - 1e-6 ? len + (ext?.[1] ?? t / 2) : p.to }))
     // Obere Etagen: Wand reicht bis zur Wand darunter (durch die Decke), damit die Fassade durchgeht
-    .map((p) => ({ ...p, bottom: p.bottom < 1e-6 ? -drop : p.bottom }))
+    // Im Erdgeschoss 1 cm in den Boden, damit an der Fußbodenkante keine Linie flimmert
+    .map((p) => ({ ...p, bottom: p.bottom < 1e-6 ? -(drop || 0.01) : p.bottom }))
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (!isClick(e) || !ctx.onSelect || ctx.shell) return
     e.stopPropagation()
@@ -849,19 +875,52 @@ function WallModel({ wall, openings, elevation, cut, ctx, drop }: { wall: Wall; 
   const back = sideColor(ctx, probe(-1))
   // Stirnseiten (Fensterlaibungen, Durchgänge) hell, Mauerkronen überall in Fassadenfarbe, damit sich Wandenden an Ecken nicht unterscheiden
   const end = front === back ? front : SURFACES.wall.color
+  // Wandenden an Ecken und Stößen: in Fassadenfarbe, wenn die Wand außen liegt. Die Stirnseite liegt dort genau in der
+  // Fassadenebene der anschließenden Wand; eine helle Stirnseite blitzte an den Kanten als feine weiße Linie durch.
+  const outside = (s: number) => !ctx.rooms.some((r) => !r.outdoor && pointInPolygon(probe(s), r.polygon))
+  const joint = outside(1) && !outside(-1) ? front : outside(-1) && !outside(1) ? back : end
+  // Sockelleiste nur auf Innenseiten (außen wäre sie an der Fassade ein heller Streifen, im Obergeschoss mitten in der Wand)
+  // außen 2 mm hinter der Fassade, damit beide Flächen nicht in einer Ebene liegen
+  const skirtF = outside(1) ? -0.002 : 0.012
+  const skirtB = outside(-1) ? -0.002 : 0.012
+  const skirt = skirtF + skirtB
+  const skirtShift = (skirtF - skirtB) / 2
   return (
     <group position={[wall.a.x, elevation, wall.a.y]} rotation={[0, angle, 0]}>
       {pieces.map((p, i) => (
         <mesh key={i} position={[(p.from + p.to) / 2, (p.bottom + p.top) / 2, 0]} castShadow receiveShadow onClick={onClick}>
           <boxGeometry args={[p.to - p.from, p.top - p.bottom, t]} />
-          <WallMats front={front} back={back} end={end} top={ctx.facade} selected={sel} modern={modern} />
+          <WallMats front={front} back={back} end={end} endPlus={p.to > len - 1e-6 ? joint : end} endMinus={p.from < 1e-6 ? joint : end} hide={[p.to > len - 1e-6 ? Boolean(joined?.[1]) : true, p.from < 1e-6 ? Boolean(joined?.[0]) : true]} top={ctx.facade} selected={sel} modern={modern} />
           {!modern && <ClayLines />}
         </mesh>
       ))}
       {modern &&
         pieces
-          .filter((p) => p.bottom < 1e-6)
-          .map((p, i) => <Box key={`b${i}`} size={[p.to - p.from, 0.07, t + 0.024]} position={[(p.from + p.to) / 2, 0.035, 0]} f={SURFACES.baseboard} castShadow={false} />)}
+          .filter((p) => p.bottom < 1e-6 && skirt > 0)
+          .map((p, i) => <Box key={`b${i}`} size={[p.to - p.from, 0.07, t + skirt]} position={[(p.from + p.to) / 2, 0.035, skirtShift]} f={SURFACES.baseboard} castShadow={false} />)}
+      {/* Laibungen: nur so hoch wie die Öffnung (die Stirnseiten der Wandstücke daneben sind ausgeblendet, sonst
+          blitzen sie neben Brüstung und Sturz als feine Linie durch) */}
+      {openings.map((o) => {
+        const y0 = Math.max(0, o.sill)
+        const y1 = Math.min(o.sill + o.height, top)
+        if (y1 - y0 < 1e-3) return null
+        const x1 = o.offset - o.width / 2
+        const x2 = o.offset + o.width / 2
+        return [
+          x1 > 1e-6 && <Reveal key={`r1${o.id}`} x={x1} y0={y0} y1={y1} t={t} dir={1} color={end} selected={sel} modern={modern} />,
+          x2 < len - 1e-6 && <Reveal key={`r2${o.id}`} x={x2} y0={y0} y1={y1} t={t} dir={-1} color={end} selected={sel} modern={modern} />,
+        ]
+      })}
+      {/* Geschossband außen an der Fuge zur Etage darunter (deckt die Stoßkante beider Fassaden ab) */}
+      {modern &&
+        drop > 0 &&
+        ([1, -1] as const)
+          .filter((sd) => outside(sd))
+          .flatMap((sd) =>
+            pieces
+              .filter((p) => p.bottom < 1e-6)
+              .map((p, i) => <Box key={`g${sd}${i}`} size={[p.to - p.from, 0.08, 0.026]} position={[(p.from + p.to) / 2, -drop, sd * (t / 2 + 0.008)]} f={BAND} castShadow={false} />),
+          )}
       {openings.map((o) => {
         // Fenster mit Rollladen bleiben eingehängt, damit auch das Hochfahren bis ganz offen gleitet
         if (o.kind !== 'window' || !ctx.shutters.has(o.id) || o.sill >= top) return null
@@ -1052,6 +1111,8 @@ export function FloorModel({
     return switched.has(room.id) ? (lights.get(room.id) ?? 0) : walk && !room.outdoor ? 1 : 0
   }
   const drop = below ? SLAB : 0
+  const ends = useMemo(() => wallEndExtensions(floor.walls), [floor.walls])
+  const joints = useMemo(() => wallEndJoined(floor.walls), [floor.walls])
   const indoor = floor.rooms.filter((r) => !r.outdoor)
   const wallT = (room: Room) => {
     const n = room.polygon.length
@@ -1064,7 +1125,7 @@ export function FloorModel({
         <RoomFloor key={r.id} room={r} elevation={floor.elevation} ctx={ctx} walk={walk} holes={floorHoles(floor, r, below)} />
       ))}
       {floor.walls.map((w) => (
-        <WallModel key={w.id} wall={w} openings={floor.openings.filter((o) => o.wallId === w.id)} elevation={floor.elevation} cut={low ? LOW_WALL : Infinity} ctx={ctx} drop={drop} />
+        <WallModel key={w.id} wall={w} openings={floor.openings.filter((o) => o.wallId === w.id)} elevation={floor.elevation} cut={low ? LOW_WALL : Infinity} ctx={ctx} drop={drop} ext={ends.get(w.id)} joined={joints.get(w.id)} />
       ))}
       {floor.furniture
         .filter((f) => !low || furnitureParts(f.shape, f.size).some((p) => p.y < LOW_WALL))
