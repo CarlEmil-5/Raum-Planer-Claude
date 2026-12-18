@@ -137,7 +137,9 @@ describe('Szenen', () => {
     const steps = sceneSteps(home, 'movie')
     // Räume mit Fernseher oder Leinwand: Wohnzimmer und Kino
     const rooms = hubFloors(home).flatMap((f) => f.rooms)
-    const withTv = rooms.filter((r) => r.devices.some((d) => d.kind === 'media'))
+    // (der PC-Bildschirm im Arbeitszimmer zählt nicht als Fernseher und wird nicht eingeschaltet)
+    const withTv = rooms.filter((r) => r.devices.some((d) => d.kind === 'media' && !('shape' in d.item && d.item.shape === 'monitor')))
+    expect(steps.some((s) => 'shape' in s.item && s.item.shape === 'monitor')).toBe(false)
     expect(withTv.map((r) => r.name)).toEqual(['Wohnen & Essen', 'Kino'])
     const inLiving = new Set(withTv.flatMap((r) => r.devices.map((d) => d.item.id)))
     expect(steps.find((s) => 'kind' in s.item === false)?.action).toEqual({ type: 'turn_on' })

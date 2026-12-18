@@ -5,7 +5,7 @@ import { demoDeviceFor, type DeviceState } from './devices'
 import { createFloor, createHome, newId, type Home, type Room } from './model'
 
 /** Stand der Vorlage. Erhöhen, wenn die Beispielwohnung neue Funktionen zeigt: gespeicherte Beispielwohnungen werden dann beim Öffnen erneuert. */
-export const SAMPLE_VERSION = 8
+export const SAMPLE_VERSION = 9
 
 type P = [number, number]
 type Size = Partial<{ w: number; d: number; h: number }>
@@ -54,7 +54,7 @@ export function createSampleHome(now = new Date()): Home {
     if (!item) throw new Error(`Unbekannte Vorlage ${catalogId}`)
     const id = newId()
     const device = demoDeviceFor(item.shape, id)
-    run(addFurniture(fl, { name: item.name, shape: item.shape, size: { ...item.size, ...size }, position: { x, y }, rotation, note: '', ...(device ? { device } : {}) }, id))
+    run(addFurniture(fl, { name: catalogId === 'monitor' ? 'PC-Bildschirm' : item.name, shape: item.shape, size: { ...item.size, ...size }, position: { x, y }, rotation, note: '', ...(device ? { device } : {}) }, id))
   }
 
   // ================= Erdgeschoss =================

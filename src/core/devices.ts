@@ -329,8 +329,8 @@ export const tapOpensOptions = (f: Controllable): boolean => {
   return isClimateKind(k) || isSensorKind(k)
 }
 
-/** Möbel, die ein steuerbares Gerät sind: Smart-TV und Kinoleinwand (Medien), Pool mit Rollabdeckung (wie ein Rollladen) */
-export const isTvShape = (shape: string) => shape === 'tv' || shape === 'tv-wall' || shape === 'cinema-screen'
+/** Möbel, die ein steuerbares Gerät sind: Smart-TV, Kinoleinwand und PC-Bildschirm (Medien), Pool mit Rollabdeckung (wie ein Rollladen) */
+export const isTvShape = (shape: string) => shape === 'tv' || shape === 'tv-wall' || shape === 'cinema-screen' || shape === 'monitor'
 
 /** Geräteart eines Möbels, das ein Gerät sein kann; sonst undefined */
 export function deviceShapeKind(shape: string): DeviceKind | undefined {
@@ -342,7 +342,7 @@ export function deviceShapeKind(shape: string): DeviceKind | undefined {
 /** Demo-Fernseher, Namensschema wie bei Home Assistant */
 export const demoTv = (id: string): DeviceLink => ({ provider: 'demo', ref: `media_player.${id.slice(0, 8)}` })
 
-/** Demo-Gerät passend zur Möbelform (Fernseher, Leinwand, Poolabdeckung), sonst undefined */
+/** Demo-Gerät passend zur Möbelform (Fernseher, Leinwand, Bildschirm, Poolabdeckung), sonst undefined */
 export function demoDeviceFor(shape: string, id: string): DeviceLink | undefined {
   const kind = deviceShapeKind(shape)
   if (kind === 'media') return demoTv(id)

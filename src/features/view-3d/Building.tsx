@@ -26,6 +26,7 @@ import {
   stoneTexture,
   surfaceOf,
   tvTexture,
+  desktopTexture,
   slatTexture,
   SURFACES,
   tileTexture,
@@ -340,8 +341,8 @@ function Shutter({ width, top, height, closure, z, clay }: { width: number; top:
   )
 }
 
-/** Bild des Fernsehers: blendet beim Einschalten auf (mit kurzem Aufleuchten), wirft etwas Licht in den Raum */
-function TvScreen({ part, on, light: withLight = true }: { part: Part; on: boolean; light?: boolean }) {
+/** Bild des Fernsehers (beim PC-Bildschirm ein Computer-Desktop): blendet beim Einschalten auf (mit kurzem Aufleuchten), wirft etwas Licht in den Raum */
+function TvScreen({ part, on, light: withLight = true, desktop = false }: { part: Part; on: boolean; light?: boolean; desktop?: boolean }) {
   const mat = useRef<THREE.MeshBasicMaterial>(null)
   const light = useRef<THREE.PointLight>(null)
   const shown = useRef(on ? 1 : 0)
@@ -354,10 +355,10 @@ function TvScreen({ part, on, light: withLight = true }: { part: Part; on: boole
     if (mat.current) {
       mat.current.opacity = v
       mat.current.color.setScalar(Math.min(1.6, (0.85 + flash) * life))
-      // Bild wandert ganz langsam, damit es lebendig wirkt
-      if (mat.current.map) mat.current.map.offset.x = (state.clock.elapsedTime * 0.01) % 1
+      // Fernsehbild wandert ganz langsam, damit es lebendig wirkt; der Computer-Desktop steht still
+      if (mat.current.map && !desktop) mat.current.map.offset.x = (state.clock.elapsedTime * 0.01) % 1
     }
-    if (light.current) light.current.intensity = 1.6 * v
+    if (light.current) light.current.intensity = (desktop ? 0.5 : 1.6) * v
   })
   const w = part.w - 0.03
   const h = part.h - 0.03
@@ -365,9 +366,9 @@ function TvScreen({ part, on, light: withLight = true }: { part: Part; on: boole
     <group position={[part.x, part.y + part.h / 2, part.z + part.d / 2 + 0.002]}>
       <mesh>
         <planeGeometry args={[w, h]} />
-        <meshBasicMaterial ref={mat} map={tvTexture()} transparent opacity={0} toneMapped={false} />
+        <meshBasicMaterial ref={mat} map={desktop ? desktopTexture() : tvTexture()} transparent opacity={0} toneMapped={false} />
       </mesh>
-      {withLight && <pointLight ref={light} position={[0, 0, 0.5]} intensity={0} distance={4} decay={2} color="#9cc4ff" />}
+      {withLight && <pointLight ref={light} position={[0, 0, desktop ? 0.3 : 0.5]} intensity={0} distance={desktop ? 1.8 : 4} decay={2} color="#9cc4ff" />}
     </group>
   )
 }
@@ -1002,7 +1003,7 @@ function FurnitureModel({ item, elevation, ctx, glow = 0, floor }: { item: Furni
         <PartMesh key={i} part={p} shape={item.shape} index={i} selected={sel} modern={ctx.look === 'modern'} glow={glow} />
       ))}
       {ctx.look === 'modern' && !ctx.shell && !NO_LAMP_LIGHT.has(item.shape) && parts.filter((p) => p.tone === 'light').map((p, i) => <LampLight key={`ll${i}`} part={p} glow={glow} />)}
-      {screen && st?.kind === 'media' && <TvScreen part={screen} on={st.on} light={!ctx.shell} />}
+      {screen && st?.kind === 'media' && <TvScreen part={screen} on={st.on} light={!ctx.shell} desktop={item.shape === 'monitor'} />}
     </group>
   )
 }

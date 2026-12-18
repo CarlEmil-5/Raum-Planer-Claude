@@ -157,10 +157,16 @@ describe('Fernseher', () => {
   })
 
   it('Beispielwohnung hat einen steuerbaren Fernseher im Wohnzimmer', () => {
-    const tvs = createSampleHome().floors[0].furniture.filter((f) => isTvShape(f.shape))
+    const tvs = createSampleHome().floors[0].furniture.filter((f) => isTvShape(f.shape) && f.shape !== 'monitor')
     expect(tvs).toHaveLength(1)
     expect(tvs[0].device).toMatchObject({ provider: 'demo' })
     expect(tvs[0].device!.ref).toMatch(/^media_player\./)
+  })
+
+  it('Bildschirm im Arbeitszimmer lässt sich ein- und ausschalten', () => {
+    const pcs = createSampleHome().floors[0].furniture.filter((f) => f.shape === 'monitor')
+    expect(pcs).toHaveLength(1)
+    expect(pcs[0].device!.ref).toMatch(/^media_player\./)
   })
 
   it('migriert Häuser aus Schema 3', () => {

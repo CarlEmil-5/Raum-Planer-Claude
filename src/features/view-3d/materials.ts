@@ -368,6 +368,122 @@ export function tvTexture(): THREE.Texture {
   return tvTex
 }
 
+let desktopTex: THREE.Texture | null = null
+
+/**
+ * Computer-Desktop für den Bildschirm im Arbeitszimmer, im Stil von Windows: blaues Hintergrundbild mit
+ * Lichtschleier, Symbole links, ein offenes Fenster und die Taskleiste mit Startknopf, Suche und Uhr (selbst gezeichnet).
+ */
+export function desktopTexture(): THREE.Texture {
+  if (desktopTex) return desktopTex
+  const W = 640
+  const H = 372
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const g = c.getContext('2d')!
+  // Hintergrund: tiefes Blau mit hellem Schleier in der Mitte
+  const bg = g.createLinearGradient(0, 0, W, H)
+  bg.addColorStop(0, '#0b2a6f')
+  bg.addColorStop(0.55, '#1d5fd1')
+  bg.addColorStop(1, '#0a1f57')
+  g.fillStyle = bg
+  g.fillRect(0, 0, W, H)
+  const glow = g.createRadialGradient(W * 0.55, H * 0.5, 10, W * 0.55, H * 0.5, W * 0.45)
+  glow.addColorStop(0, 'rgba(160, 215, 255, 0.85)')
+  glow.addColorStop(0.35, 'rgba(90, 160, 255, 0.35)')
+  glow.addColorStop(1, 'rgba(20, 60, 160, 0)')
+  g.fillStyle = glow
+  g.fillRect(0, 0, W, H)
+  // Weiche Bänder wie Blütenblätter
+  g.globalAlpha = 0.28
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = i % 2 ? '#8fd0ff' : '#ffffff'
+    g.beginPath()
+    g.ellipse(W * 0.55, H * 0.5, 190 - i * 22, 46 - i * 5, (i * Math.PI) / 5, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.globalAlpha = 1
+  // Symbole links: Papierkorb, Ordner, Browser
+  const icon = (y: number, color: string, label: string) => {
+    g.fillStyle = color
+    g.beginPath()
+    g.roundRect(18, y, 30, 26, 4)
+    g.fill()
+    g.fillStyle = 'rgba(255,255,255,0.9)'
+    g.font = '11px system-ui, sans-serif'
+    g.textAlign = 'center'
+    g.fillText(label, 33, y + 40)
+    g.textAlign = 'left'
+  }
+  icon(16, '#d9e4f2', 'Papierkorb')
+  icon(70, '#ffc83d', 'Dokumente')
+  icon(124, '#36a3f7', 'Browser')
+  icon(178, '#ffc83d', 'Raumplan')
+  // Offenes Fenster mit Titelleiste
+  g.fillStyle = 'rgba(0,0,0,0.25)'
+  g.beginPath()
+  g.roundRect(172, 66, 300, 190, 10)
+  g.fill()
+  g.fillStyle = '#f3f5f9'
+  g.beginPath()
+  g.roundRect(168, 60, 300, 190, 10)
+  g.fill()
+  g.fillStyle = '#e4e9f2'
+  g.beginPath()
+  g.roundRect(168, 60, 300, 28, [10, 10, 0, 0])
+  g.fill()
+  g.fillStyle = '#1f2937'
+  g.font = '600 12px system-ui, sans-serif'
+  g.fillText('Dokumente', 180, 79)
+  g.fillStyle = '#6b7280'
+  g.fillText('—   ▢   ✕', 404, 79)
+  // Ordnerinhalt: kleine Kacheln
+  for (let i = 0; i < 8; i++) {
+    const x = 184 + (i % 4) * 70
+    const y = 102 + Math.floor(i / 4) * 70
+    g.fillStyle = i % 3 === 0 ? '#ffc83d' : i % 3 === 1 ? '#5aa7f2' : '#7ccf8a'
+    g.beginPath()
+    g.roundRect(x + 10, y, 36, 30, 4)
+    g.fill()
+    g.fillStyle = '#4b5563'
+    g.fillRect(x + 6, y + 38, 44, 5)
+  }
+  // Taskleiste unten, Symbole mittig
+  g.fillStyle = 'rgba(232, 238, 248, 0.92)'
+  g.fillRect(0, H - 34, W, 34)
+  const mid = W / 2 - 92
+  // Startknopf: vier blaue Kacheln
+  g.fillStyle = '#1a73e8'
+  for (const [dx, dy] of [[0, 0], [9, 0], [0, 9], [9, 9]]) g.fillRect(mid + dx, H - 26 + dy, 8, 8)
+  // Suchfeld
+  g.fillStyle = '#ffffff'
+  g.beginPath()
+  g.roundRect(mid + 28, H - 27, 74, 20, 10)
+  g.fill()
+  g.fillStyle = '#6b7280'
+  g.font = '11px system-ui, sans-serif'
+  g.fillText('Suche', mid + 46, H - 13)
+  // Programme
+  ;['#ffc83d', '#36a3f7', '#2fb36b', '#e8553f', '#8b5cf6'].forEach((col, i) => {
+    g.fillStyle = col
+    g.beginPath()
+    g.roundRect(mid + 112 + i * 26, H - 27, 18, 18, 4)
+    g.fill()
+  })
+  // Uhr und Datum rechts
+  g.fillStyle = '#1f2937'
+  g.font = '11px system-ui, sans-serif'
+  g.textAlign = 'right'
+  g.fillText('18:30', W - 12, H - 20)
+  g.fillText('18.12.2026', W - 12, H - 7)
+  g.textAlign = 'left'
+  desktopTex = new THREE.CanvasTexture(c)
+  desktopTex.colorSpace = THREE.SRGBColorSpace
+  desktopTex.anisotropy = 4
+  return desktopTex
+}
+
 let panelTex: THREE.Texture | null = null
 
 /** Bildschirm des Hauspanels: Kacheln für Räume und Geräte wie in der Hauszentrale (selbst gezeichnet) */
