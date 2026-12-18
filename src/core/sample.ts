@@ -5,7 +5,7 @@ import { demoDeviceFor, type DeviceState } from './devices'
 import { createFloor, createHome, newId, type Home, type Room } from './model'
 
 /** Stand der Vorlage. Erhöhen, wenn die Beispielwohnung neue Funktionen zeigt: gespeicherte Beispielwohnungen werden dann beim Öffnen erneuert. */
-export const SAMPLE_VERSION = 9
+export const SAMPLE_VERSION = 10
 
 type P = [number, number]
 type Size = Partial<{ w: number; d: number; h: number }>
@@ -120,6 +120,8 @@ export function createSampleHome(now = new Date()): Home {
   room(f, 'Terrasse', [[0, -4], [14, -4], [14, 1.5], [10, 1.5], [10, 0], [0, 0]], { outdoor: true, surface: 'stone' })
   room(f, 'Pooldeck', [[14, -4], [24, -4], [24, 3], [14, 3]], { outdoor: true, surface: 'deck' })
   room(f, 'Garten', [[-6, -4], [0, -4], [0, 7.5], [14, 7.5], [14, 3], [24, 3], [24, 14], [-6, 14]], { outdoor: true, surface: 'grass' })
+  room(f, 'Teichgarten', [[-6, 14], [10, 14], [10, 22], [-6, 22]], { outdoor: true, surface: 'grass' })
+  room(f, 'Tierweide', [[10, 14], [24, 14], [24, 22], [10, 22]], { outdoor: true, surface: 'grass' })
 
   // Lichtschalter neben den Türen
   sw(f, 'switch', wHallLiving, 1.3, 5.8, 4.3)
@@ -243,9 +245,9 @@ export function createSampleHome(now = new Date()): Home {
   // Diele: blaue Treppe nach oben an der Ostwand, Garderobe an der Haustür, Giraffe und Wal an den Wänden
   put(f, 'stairs', 13.33, 4.27)
   put(f, 'coat-rack', 10.35, 6.3, -90)
-  // Der Hund schläft in seinem Bett neben der Treppe
+  // Der Hund liegt in seinem Bett neben der Treppe und schaut in die Diele
   put(f, 'dog-bed', 11.3, 2.3)
-  put(f, 'dog', 11.3, 2.3, 90, { h: 0.55 })
+  put(f, 'dog', 11.3, 2.3, 0, { h: 0.55 })
   put(f, 'plant', 12.45, 7.0)
   put(f, 'art-giraffe', 11.0, 1.67)
   put(f, 'art-whale', 10.17, 5.0, -90)
@@ -299,7 +301,11 @@ export function createSampleHome(now = new Date()): Home {
   put(f, 'bush', -4.6, 4.0)
   put(f, 'bush', 18.4, 4.2)
   put(f, 'pond', 8.3, 11.2)
-  for (const x of [-4, 0, 4, 8]) put(f, 'hedge', x, 13.65)
+  // Hecke zum Teichgarten mit Durchgang bei x 2 bis 3,4
+  put(f, 'hedge', -4, 13.65)
+  put(f, 'hedge', 0, 13.65)
+  put(f, 'hedge', 5.4, 13.65)
+  put(f, 'hedge', 8.7, 13.65, 0, { w: 2.6 })
   for (const y of [-2, 2, 6, 10]) put(f, 'hedge', -5.65, y, 90)
   for (const x of [12.5, 15.5, 18.5, 21.5]) put(f, 'fence', x, 13.95)
   put(f, 'birdhouse', -2.4, 8.6)
@@ -317,6 +323,46 @@ export function createSampleHome(now = new Date()): Home {
   put(f, 'butterflies', -3.0, 6.0)
   put(f, 'butterflies', 2.5, 8.6)
   put(f, 'butterflies', 20.0, 12.0)
+
+  // ---- Teichgarten: Koiteich, Pinguine an der Eisscholle, Chamäleon am Ast ----
+  put(f, 'koi-pond', 3.2, 18.2)
+  put(f, 'penguins', -1.8, 18.6, 20)
+  put(f, 'chameleon', 7.6, 16.0, -30)
+  put(f, 'flowers', -4.2, 15.4)
+  put(f, 'flowers', 1.6, 20.9)
+  put(f, 'flowers', 7.8, 20.9)
+  put(f, 'flower-bed', 6.6, 15.0)
+  put(f, 'tree', -4.3, 20.6)
+  put(f, 'cherry-tree', 8.4, 18.8)
+  put(f, 'bush', -0.6, 20.6)
+  put(f, 'garden-lamp', 1.6, 15.2)
+  put(f, 'garden-chair', -3.2, 16.0, 60)
+  put(f, 'garden-chair', -2.4, 15.4, 20)
+  put(f, 'butterflies', 6.5, 15.4)
+  put(f, 'bird', 0.4, 15.6, 40, { h: 0.2 })
+  for (const x of [-4, 0, 4, 8]) put(f, 'hedge', x, 21.7)
+  put(f, 'hedge', -5.65, 16.2, 90)
+  put(f, 'hedge', -5.65, 19.8, 90, { w: 3.2 })
+
+  // ---- Tierweide: Lamas, Alpakas, Esel und Zesel mit Unterstand, Heu und Tränke ----
+  for (const x of [11.5, 14.5, 17.5, 20.5]) put(f, 'rail-fence', x, 21.9)
+  put(f, 'rail-fence', 23.0, 21.9, 0, { w: 2 })
+  for (const y of [15.5, 18.5]) put(f, 'rail-fence', 23.9, y, 90)
+  put(f, 'rail-fence', 23.9, 20.9, 90, { w: 1.8 })
+  for (const y of [15.5, 18.5]) put(f, 'rail-fence', 10.1, y, 90)
+  put(f, 'rail-fence', 10.1, 20.9, 90, { w: 1.8 })
+  put(f, 'shelter', 21.4, 20.3, 180)
+  put(f, 'hay-bale', 18.4, 20.8, 15)
+  put(f, 'hay-bale', 18.6, 20.0, -10)
+  put(f, 'trough', 13.2, 20.9)
+  put(f, 'llama', 14.0, 16.2, 120)
+  put(f, 'llama', 15.4, 19.7, 160)
+  put(f, 'alpaca', 18.5, 15.8, 200)
+  put(f, 'alpaca', 17.4, 20.1, 200)
+  put(f, 'donkey', 12.8, 18.8, 70)
+  put(f, 'zesel', 22.3, 18.3, -110)
+  put(f, 'bird', 12.5, 21.9, 0, { h: 1.2 })
+  put(f, 'bird-flock', 16.0, 18.0, 0, { h: 9 })
 
   // ================= Obergeschoss =================
   const og = createFloor('Obergeschoss', 1)

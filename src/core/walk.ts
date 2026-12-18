@@ -81,7 +81,7 @@ export function spawnPoint(room: Room, floor: Floor): { pos: Vec2; heading: numb
   const inside = (p: Vec2) => pointInPolygon(p, room.polygon)
   // Hohe Möbel (Schrank, Kühlschrank, Stehleuchte) direkt vor der Nase verdecken den Blick in den Raum
   const tall = floor.furniture.filter((f) => f.size.h > 0.9 && pointInPolygon(f.position, room.polygon)).map((f) => footprint(f.position, f.rotation, f.size.w + 0.3, f.size.d + 0.3))
-  const blocked = (q: Vec2, h: number) => [0, 0.4, 0.8, 1.2].some((t) => tall.some((fp) => pointInPolygon({ x: q.x + Math.sin(h) * t, y: q.y + Math.cos(h) * t }, fp)))
+  const blocked = (q: Vec2, h: number, reach = [0, 0.4, 0.8, 1.2]) => reach.some((t) => tall.some((fp) => pointInPolygon({ x: q.x + Math.sin(h) * t, y: q.y + Math.cos(h) * t }, fp)))
   let first: { pos: Vec2; heading: number } | undefined
   for (const o of floor.openings) {
     if (o.kind === 'window') continue
@@ -114,10 +114,14 @@ export function spawnPoint(room: Room, floor: Floor): { pos: Vec2; heading: numb
     }
   }
   if (first) return first
-  // Ecke mit dem größten Abstand zur Mitte, 35 % zur Mitte hin
-  const corner = [...room.polygon].sort((a, b) => dist(b, c) - dist(a, c))[0]
-  const p = { x: corner.x + (c.x - corner.x) * 0.35, y: corner.y + (c.y - corner.y) * 0.35 }
-  return { pos: inside(p) ? p : c, heading: headingTo(p, c) }
+  // Ohne Tür (Garten, Weide): von einer Ecke aus zur Mitte schauen, 35 % zur Mitte hin.
+  // Erst die entfernteste Ecke, dann die anderen, bis nichts Hohes (Baum, Tier, Unterstand) direkt vor der Nase steht.
+  const spots = [...room.polygon]
+    .sort((a, b) => dist(b, c) - dist(a, c))
+    .flatMap((corner) => [0.35, 0.25, 0.45].map((k) => ({ x: corner.x + (c.x - corner.x) * k, y: corner.y + (c.y - corner.y) * k })))
+    .filter(inside)
+    .map((p) => ({ pos: p, heading: headingTo(p, c) }))
+  return spots.find((s) => !blocked(s.pos, s.heading, [0, 0.5, 1, 1.5, 2, 2.5])) ?? spots.find((s) => !blocked(s.pos, s.heading)) ?? spots[0] ?? { pos: c, heading: 0 }
 }
 
 /** In welchem Raum steht man gerade? */
@@ -182,4 +186,108 @@ export function keepWalkable(floor: Floor, before: Vec2, after: Vec2): Vec2 {
   const alongY = { x: before.x, y: after.y }
   if (walkable(floor, alongY)) return alongY
   return before
+}
+
+/**
+ * Weg um Hindernisse herum (Treppen, Becken, Wände) zu einem Ziel: A* auf einem 20-cm-Raster,
+ * danach geglättet (Ecken abgekürzt, wo die Sicht frei ist). Liefert Wegpunkte ohne den Start,
+ * oder undefined, wenn das Ziel nicht erreichbar ist.
+ */
+export function findRoute(floor: Floor, segs: readonly Segment[], from: Vec2, to: Vec2, radius = 0.22): Vec2[] | undefined {
+  const cell = 0.2
+  const free = (p: Vec2) => walkable(floor, p, 0.05) && segs.every((s) => distToSegment(p, s.a, s.b) >= s.r + radius - 0.01)
+  const clear = (a: Vec2, b: Vec2) => {
+    const n = Math.max(1, Math.ceil(dist(a, b) / 0.08))
+    for (let i = 1; i <= n; i++) if (!free({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })) return false
+    return true
+  }
+  if (clear(from, to)) return [to]
+  const pad = 4
+  const x0 = Math.min(from.x, to.x) - pad
+  const y0 = Math.min(from.y, to.y) - pad
+  const nx = Math.ceil((Math.abs(to.x - from.x) + 2 * pad) / cell) + 1
+  const ny = Math.ceil((Math.abs(to.y - from.y) + 2 * pad) / cell) + 1
+  const at = (i: number, j: number): Vec2 => ({ x: x0 + i * cell, y: y0 + j * cell })
+  const ok = new Map<number, boolean>()
+  const isFree = (i: number, j: number) => {
+    const k = j * nx + i
+    let v = ok.get(k)
+    if (v === undefined) ok.set(k, (v = i >= 0 && j >= 0 && i < nx && j < ny && free(at(i, j))))
+    return v
+  }
+  const near = (p: Vec2) => {
+    // Nächste freie Rasterzelle zu einem Punkt
+    const ci = Math.round((p.x - x0) / cell)
+    const cj = Math.round((p.y - y0) / cell)
+    for (let r = 0; r <= 3; r++)
+      for (let di = -r; di <= r; di++)
+        for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && isFree(ci + di, cj + dj)) return [ci + di, cj + dj] as const
+    return undefined
+  }
+  const s = near(from)
+  const g = near(to)
+  if (!s || !g) return undefined
+  const key = (i: number, j: number) => j * nx + i
+  const goal = key(g[0], g[1])
+  const cost = new Map<number, number>([[key(s[0], s[1]), 0]])
+  const prev = new Map<number, number>()
+  const open: [number, number][] = [[dist(at(s[0], s[1]), at(g[0], g[1])), key(s[0], s[1])]]
+  const done = new Set<number>()
+  let found = false
+  while (open.length && done.size < 20000) {
+    // Kleinste Schätzung zuerst (kleine Listen, daher einfache Suche)
+    let bi = 0
+    for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i
+    const [, cur] = open.splice(bi, 1)[0]
+    if (done.has(cur)) continue
+    done.add(cur)
+    if (cur === goal) {
+      found = true
+      break
+    }
+    const ci = cur % nx
+    const cj = Math.floor(cur / nx)
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const ni = ci + di
+      const nj = cj + dj
+      if (!isFree(ni, nj) || (di && dj && (!isFree(ci + di, cj) || !isFree(ci, cj + dj)))) continue
+      const nk = key(ni, nj)
+      const c = (cost.get(cur) ?? 0) + (di && dj ? Math.SQRT2 : 1) * cell
+      if (c < (cost.get(nk) ?? Infinity)) {
+        cost.set(nk, c)
+        prev.set(nk, cur)
+        open.push([c + dist(at(ni, nj), at(g[0], g[1])), nk])
+      }
+    }
+  }
+  if (!found) return undefined
+  const cells: Vec2[] = []
+  for (let k: number | undefined = goal; k !== undefined; k = prev.get(k)) cells.unshift(at(k % nx, Math.floor(k / nx)))
+  const raw = [from, ...cells.slice(1), to]
+  // Glätten: von jedem Punkt so weit wie möglich geradeaus
+  const route: Vec2[] = []
+  let i = 0
+  while (i < raw.length - 1) {
+    let j = raw.length - 1
+    while (j > i + 1 && !clear(raw[i], raw[j])) j--
+    route.push(raw[j])
+    i = j
+  }
+  return route
+}
+
+/**
+ * Guter Standplatz, um etwas (z. B. ein Tier) anzuschauen: bevorzugt vor ihm, in `forward`-Richtung,
+ * im selben Raum, frei von Wänden und Hindernissen. Ohne passenden Platz undefined.
+ */
+export function viewSpot(floor: Floor, segs: readonly Segment[], target: Vec2, forward: Vec2, radius = 0.3): Vec2 | undefined {
+  const room = roomAt(floor, target)?.id
+  const base = Math.atan2(forward.x, forward.y)
+  for (const r of [1.6, 1.35, 1.1, 0.9])
+    for (const a of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4]) {
+      const p = { x: target.x + Math.sin(base + a) * r, y: target.y + Math.cos(base + a) * r }
+      if (!walkable(floor, p, 0.05) || roomAt(floor, p)?.id !== room) continue
+      if (segs.every((s) => distToSegment(p, s.a, s.b) >= s.r + radius)) return p
+    }
+  return undefined
 }

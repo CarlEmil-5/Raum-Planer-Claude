@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dist } from './geometry'
 import { createSampleHome } from './sample'
-import { collide, panelInReach, panelSpots, roomAt, solidSegments, spawnPoint } from './walk'
+import { collide, findRoute, panelInReach, panelSpots, roomAt, solidSegments, spawnPoint, viewSpot } from './walk'
 
 const floor = createSampleHome().floors[0]
 const segs = solidSegments(floor)
@@ -62,5 +62,50 @@ describe('Rundgang', () => {
     const off = Math.abs(Math.atan2(Math.sin(want - start.heading), Math.cos(want - start.heading)))
     // innerhalb des halben Blickfelds (mind. 85° breit)
     expect(off).toBeLessThan((40 * Math.PI) / 180)
+  })
+})
+
+describe('Weg finden', () => {
+  it('läuft um die Treppe herum zum Einstieg', async () => {
+    const { walkLinks, pathAt } = await import('./climb')
+    const { stairOutline } = await import('./structures')
+    const home = createSampleHome()
+    const eg = home.floors[0]
+    const segs2 = [...solidSegments(eg)]
+    const stair = eg.furniture.find((f) => f.shape === 'stairs')!
+    const ring = stairOutline(stair)
+    ring.forEach((a, i) => segs2.push({ a, b: ring[(i + 1) % ring.length], r: 0.05 }))
+    const entry = pathAt(walkLinks(home, eg).links.find((l) => l.kind === 'stairs')!, 0).pos
+    // Start hinter der Treppe (Nordseite der Diele)
+    const from = { x: 12.0, y: 2.0 }
+    const route = findRoute(eg, segs2, from, entry)!
+    expect(route).toBeDefined()
+    expect(route[route.length - 1]).toEqual(entry)
+    // Jede Etappe ist frei von Hindernissen
+    let p = from
+    for (const q of route) {
+      const reached = collide(p, q, segs2)
+      expect(dist(reached, q)).toBeLessThan(0.05)
+      p = q
+    }
+  })
+})
+
+describe('Standplatz zum Anschauen', () => {
+  it('stellt sich vor den Hund, im selben Raum und frei von Wänden', () => {
+    const home = createSampleHome()
+    const eg = home.floors[0]
+    const segs = solidSegments(eg)
+    const dog = eg.furniture.find((f) => f.shape === 'dog')!
+    const r = (dog.rotation * Math.PI) / 180
+    const forward = { x: -Math.sin(r), y: Math.cos(r) }
+    const spot = viewSpot(eg, segs, dog.position, forward)!
+    expect(spot).toBeDefined()
+    expect(roomAt(eg, spot)?.id).toBe(roomAt(eg, dog.position)?.id)
+    const d = dist(spot, dog.position)
+    expect(d).toBeGreaterThan(0.8)
+    expect(d).toBeLessThan(1.7)
+    // Eher vor als hinter dem Hund
+    expect((spot.x - dog.position.x) * forward.x + (spot.y - dog.position.y) * forward.y).toBeGreaterThan(0)
   })
 })
