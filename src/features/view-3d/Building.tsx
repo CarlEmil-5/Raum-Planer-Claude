@@ -10,7 +10,7 @@ import { furnitureParts, type Part } from '../../core/catalog'
 import { bounds, centroid, dist, pointInPolygon, wallPieces } from '../../core/geometry'
 import type { Fixture, Floor, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
 import type { Look3d, Selection } from '../../app/store'
-import { fabricTexture, finishFor, floorKind, glowTexture, plasterTexture, panelTexture, SLAT, tvTexture, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
+import { finishFor, floorKind, glowTexture, panelTexture, SLAT, tvTexture, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
 
 /**
  * Das Gebäude in 3D, direkt aus dem Datenmodell. Zwei Darstellungen:
@@ -43,17 +43,15 @@ interface Ctx extends BuildingEvents {
   shutters: Map<string, number>
 }
 
-function Mat({ f, selected, side }: { f: Finish; selected?: boolean; side?: THREE.Side }) {
+function Mat({ f, selected, side, glow = 1 }: { f: Finish; selected?: boolean; side?: THREE.Side; glow?: number }) {
   return (
     <meshStandardMaterial
-      // Neues Material, wenn sich die Struktur ändert (Wechsel Modern/Modell), damit der Shader passt
-      key={f.grain ?? 'plain'}
-      map={f.grain === 'fabric' ? fabricTexture() : f.grain === 'plaster' ? plasterTexture() : null}
       color={selected ? SELECTED : f.color}
       roughness={f.roughness}
       metalness={f.metalness ?? 0}
       emissive={f.emissive ?? '#000000'}
-      emissiveIntensity={f.emissiveIntensity ?? 0}
+      // Lampenschirme leuchten nur, wenn ihr Raumlicht an ist (glow 0 bis 1); kräftig genug für einen weichen Schein (Bloom)
+      emissiveIntensity={f.emissive ? (f.emissiveIntensity ?? 0) * (0.08 + 2.4 * glow) : 0}
       transparent={f.opacity !== undefined}
       opacity={f.opacity ?? 1}
       side={side}
@@ -729,22 +727,27 @@ function Drape({ part, f, selected }: { part: Part; f: Finish; selected: boolean
   useEffect(() => () => geo.dispose(), [geo])
   return (
     <mesh geometry={geo} position={[part.x, part.y + part.h / 2, part.z]} castShadow receiveShadow>
-      <meshPhysicalMaterial color={selected ? SELECTED : f.color} map={fabricTexture()} roughness={0.95} sheen={1} sheenRoughness={0.7} sheenColor="#ffffff" side={THREE.DoubleSide} />
+      <meshPhysicalMaterial color={selected ? SELECTED : f.color} roughness={0.95} sheen={1} sheenRoughness={0.7} sheenColor="#ffffff" side={THREE.DoubleSide} />
     </mesh>
   )
 }
 
-function PartMesh({ part, shape, index, selected, modern }: { part: Part; shape: string; index: number; selected: boolean; modern: boolean }) {
+/** Fase an allen Kastenteilen: Kanten fangen Licht und wirken weich statt messerscharf */
+const BEVEL = 0.012
+const LAMPS = new Set(['lamp', 'pendant', 'bedside-lamp', 'desk-lamp'])
+
+function PartMesh({ part, shape, index, selected, modern, glow }: { part: Part; shape: string; index: number; selected: boolean; modern: boolean; glow: number }) {
   const f: Finish = modern ? finishFor(shape, part.tone, index) : { color: part.tone === 'soft' || part.tone === 'light' ? CLAY.soft : part.tone === 'dark' ? CLAY.dark : CLAY.base, roughness: 1 }
   const y = part.y + part.h / 2
   const cast = part.tone !== 'glass' && !(shape === 'rug')
   // Vorhangschals als fallender Stoff mit Falten statt als glatte Platte
   if (shape === 'curtain' && modern && part.tone === 'soft' && part.kind === 'box') return <Drape part={part} f={f} selected={selected} />
-  if (part.kind === 'box' && modern && f.rounded && Math.min(part.w, part.h, part.d) > 0.04) {
-    const r = Math.min(0.045, Math.min(part.w, part.h, part.d) / 3)
+  const min = Math.min(part.w, part.h, part.d)
+  if (part.kind === 'box' && modern && min > 0.018) {
+    const r = f.rounded && min > 0.04 ? Math.min(0.045, min / 3) : Math.min(BEVEL, min / 3)
     return (
-      <RoundedBox args={[part.w, part.h, part.d]} radius={r} smoothness={3} position={[part.x, y, part.z]} castShadow={cast} receiveShadow>
-        <Mat f={f} selected={selected} />
+      <RoundedBox args={[part.w, part.h, part.d]} radius={r} smoothness={f.rounded ? 3 : 2} position={[part.x, y, part.z]} castShadow={cast} receiveShadow>
+        <Mat f={f} selected={selected} glow={glow} />
       </RoundedBox>
     )
   }
@@ -752,14 +755,27 @@ function PartMesh({ part, shape, index, selected, modern }: { part: Part; shape:
     <mesh position={[part.x, y, part.z]} castShadow={cast} receiveShadow scale={part.kind === 'box' ? 1 : [part.w, part.h, part.d]}>
       {part.kind === 'box' && <boxGeometry args={[part.w, part.h, part.d]} />}
       {part.kind === 'cyl' && <cylinderGeometry args={[0.5, 0.5, 1, 40]} />}
+      {/* Lampenschirm: oben schmaler als unten, innen sichtbar */}
+      {part.kind === 'shade' && <cylinderGeometry args={[0.36, 0.5, 1, 40, 1, true]} />}
       {part.kind === 'ball' && <icosahedronGeometry args={[0.5, 3]} />}
-      <Mat f={f} selected={selected} />
+      <Mat f={f} selected={selected} glow={glow} side={part.kind === 'shade' ? THREE.DoubleSide : undefined} />
       {!modern && part.kind === 'box' && <ClayLines />}
     </mesh>
   )
 }
 
-function FurnitureModel({ item, elevation, ctx }: { item: Furniture; elevation: number; ctx: Ctx }) {
+/** Warmes Licht einer Steh-, Tisch- oder Pendelleuchte; bleibt eingehängt (Stärke 0), damit Schalten nicht ruckelt */
+function LampLight({ part, glow }: { part: Part; glow: number }) {
+  const light = useRef<THREE.PointLight>(null)
+  const shown = useRef(glow)
+  useFrame((_, dt) => {
+    shown.current = approach(shown.current, glow, glow > shown.current ? 3.2 : 5, dt)
+    if (light.current) light.current.intensity = 2.2 * shown.current
+  })
+  return <pointLight ref={light} position={[part.x, part.y + part.h * 0.4, part.z]} intensity={0} distance={3.2} decay={2} color="#ffd29a" />
+}
+
+function FurnitureModel({ item, elevation, ctx, glow = 0 }: { item: Furniture; elevation: number; ctx: Ctx; glow?: number }) {
   const parts = useMemo(() => furnitureParts(item.shape, item.size), [item.shape, item.size])
   const sel = ctx.selection?.kind === 'furniture' && ctx.selection.id === item.id
   const st = item.device ? deviceState(item) : undefined
@@ -779,8 +795,9 @@ function FurnitureModel({ item, elevation, ctx }: { item: Furniture; elevation: 
   return (
     <group position={[item.position.x, elevation, item.position.y]} rotation={[0, (-item.rotation * Math.PI) / 180, 0]} {...events}>
       {parts.map((p, i) => (
-        <PartMesh key={i} part={p} shape={item.shape} index={i} selected={sel} modern={ctx.look === 'modern'} />
+        <PartMesh key={i} part={p} shape={item.shape} index={i} selected={sel} modern={ctx.look === 'modern'} glow={glow} />
       ))}
+      {ctx.look === 'modern' && parts.filter((p) => p.tone === 'light').map((p, i) => <LampLight key={`ll${i}`} part={p} glow={glow} />)}
       {screen && st?.kind === 'media' && <TvScreen part={screen} on={st.on} />}
     </group>
   )
@@ -811,6 +828,13 @@ export function FloorModel({
   // Räume mit Lichtschalter haben eine steuerbare Leuchte; ohne Schalter brennt im Rundgang wie bisher ein Grundlicht
   const switched = new Set(floor.fixtures.flatMap((f) => (f.kind === 'switch' && f.roomId ? [f.roomId] : [])))
   const wallH = floor.walls.length ? Math.min(...floor.walls.map((w) => w.height)) : 2.5
+  // Leuchten (Steh-, Tisch-, Pendelleuchte) folgen dem Licht ihres Raums; ohne Schalter brennen sie nur im Rundgang
+  const lampLevel = (f: Furniture) => {
+    if (!LAMPS.has(f.shape)) return 0
+    const room = floor.rooms.find((r) => pointInPolygon(f.position, r.polygon))
+    if (!room) return 0
+    return switched.has(room.id) ? (lights.get(room.id) ?? 0) : walk ? 1 : 0
+  }
   return (
     <group>
       {floor.rooms.map((r) => (
@@ -822,7 +846,7 @@ export function FloorModel({
       {floor.furniture
         .filter((f) => !low || furnitureParts(f.shape, f.size).some((p) => p.y < LOW_WALL))
         .map((f) => (
-          <FurnitureModel key={f.id} item={f} elevation={floor.elevation} ctx={ctx} />
+          <FurnitureModel key={f.id} item={f} elevation={floor.elevation} ctx={ctx} glow={lampLevel(f)} />
         ))}
       {walk && floor.rooms.map((r) => <Ceiling key={r.id} room={r} height={floor.elevation + wallH} />)}
       {floor.rooms

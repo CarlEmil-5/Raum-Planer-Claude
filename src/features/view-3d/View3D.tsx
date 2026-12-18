@@ -1,6 +1,6 @@
 import { Environment, Lightformer, OrbitControls, PerformanceMonitor, Sky } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Bloom, EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
+import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -83,6 +83,8 @@ function Lights({ center, radius, modern, walking, day }: { center: THREE.Vector
         intensity={(modern ? (walking ? 3 : 2.4) : 1.5) * day.sun}
         color={sunColor}
         shadow-mapSize={[2048, 2048]}
+        // Weiche Schattenränder (PCF mit Radius): Sonne wirft keine harten Kanten
+        shadow-radius={modern ? 2.5 : 1.5}
         shadow-bias={-0.0003}
         shadow-normalBias={0.025}
         shadow-camera-left={-r}
@@ -423,8 +425,11 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
         {modern && (
           <EffectComposer multisampling={4}>
             <N8AO aoRadius={walking ? 0.45 : 0.9} intensity={walking ? 1.3 : 3} distanceFalloff={1} halfRes={coarse} quality={coarse ? 'performance' : 'medium'} />
-            <Bloom luminanceThreshold={0.92} intensity={0.35} mipmapBlur />
+            {/* Leuchtende Lampenschirme und Fernsehbild strahlen weich nach */}
+            <Bloom luminanceThreshold={1.15} luminanceSmoothing={0.25} intensity={0.45} mipmapBlur />
             <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+            {/* Leicht abgedunkelte Ränder lenken den Blick in die Mitte */}
+            <Vignette offset={0.4} darkness={0.28} />
           </EffectComposer>
         )}
       </Canvas>

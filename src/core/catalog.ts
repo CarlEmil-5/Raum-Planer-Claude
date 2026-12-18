@@ -10,7 +10,7 @@ import { coplanarClashes } from './zfight'
 export type Tone = 'base' | 'soft' | 'dark' | 'accent' | 'glass' | 'light'
 export interface Part {
   /** Form des Körpers */
-  kind: 'box' | 'cyl' | 'ball'
+  kind: 'box' | 'cyl' | 'ball' | 'shade'
   /** Mittelpunkt in der Draufsicht relativ zur Möbelmitte */
   x: number
   z: number
@@ -196,7 +196,7 @@ function rawParts(shape: string, size: { w: number; d: number; h: number }): Par
     case 'rug':
       return [P('box', 0, 0, 0, w, d, Math.max(0.005, h), 'soft')]
     case 'lamp':
-      return [P('cyl', 0, 0, 0, w * 0.8, d * 0.8, 0.03, 'dark'), P('cyl', 0, 0, 0.03, 0.03, 0.03, h - 0.35, 'dark'), P('cyl', 0, 0, h - 0.35, w, d, 0.35, 'light')]
+      return [P('cyl', 0, 0, 0, w * 0.8, d * 0.8, 0.03, 'dark'), P('cyl', 0, 0, 0.03, 0.03, 0.03, h - 0.35, 'dark'), P('shade', 0, 0, h - 0.35, w, d, 0.35, 'light')]
     case 'counter':
       return [P('box', 0, -0.02, 0.1, w, d - 0.04, h - 0.14), P('box', 0, -0.06, 0, w, d - 0.12, 0.1, 'dark'), P('box', 0, 0, h - 0.04, w, d, 0.04, 'soft')]
     case 'stove':
@@ -249,19 +249,29 @@ function rawParts(shape: string, size: { w: number; d: number; h: number }): Par
       return [P('box', 0, 0, h - ah, w, d, ah, 'dark'), P('box', 0, d / 2 - 0.005, h - ah + 0.04, w - 0.08, 0.01, ah - 0.08, 'accent')]
     }
     case 'pendant':
-      return [P('cyl', 0, 0, h - 0.75, 0.01, 0.01, 0.75, 'dark'), P('cyl', 0, 0, h - 1.0, w, d, 0.25, 'light')]
+      return [P('cyl', 0, 0, h - 0.75, 0.01, 0.01, 0.75, 'dark'), P('shade', 0, 0, h - 1.0, w, d, 0.25, 'light')]
     case 'table-plant':
       return [P('cyl', 0, 0, h - 0.42, w * 0.6, d * 0.6, 0.14, 'base'), P('ball', 0, 0, h - 0.28, w, d, 0.28, 'accent')]
     case 'bedside-lamp':
-      return [P('cyl', 0, 0, h - 0.42, 0.12, 0.12, 0.22, 'base'), P('cyl', 0, 0, h - 0.2, w, d, 0.2, 'light')]
+      return [P('cyl', 0, 0, h - 0.42, 0.12, 0.12, 0.22, 'base'), P('shade', 0, 0, h - 0.2, w, d, 0.2, 'light')]
     case 'monitor':
       return [P('box', 0, 0, h - 0.45, 0.22, 0.16, 0.01, 'dark'), P('box', 0, -0.05, h - 0.45, 0.04, 0.03, 0.12, 'dark'), P('box', 0, -0.02, h - 0.36, w, 0.03, 0.36, 'dark')]
     case 'desk-lamp':
-      return [P('cyl', 0, 0, h - 0.45, 0.15, 0.15, 0.02, 'dark'), P('cyl', 0, 0, h - 0.43, 0.015, 0.015, 0.33, 'dark'), P('cyl', 0, 0, h - 0.12, w * 0.7, d * 0.7, 0.12, 'light')]
+      return [P('cyl', 0, 0, h - 0.45, 0.15, 0.15, 0.02, 'dark'), P('cyl', 0, 0, h - 0.43, 0.015, 0.015, 0.33, 'dark'), P('shade', 0, 0, h - 0.12, w * 0.7, d * 0.7, 0.12, 'light')]
     case 'mirror':
       return [P('box', 0, 0, h - 0.8, w, d, 0.8, 'glass')]
     case 'plant':
-      return [P('cyl', 0, 0, 0, w * 0.6, d * 0.6, Math.min(0.35, h * 0.3), 'dark'), P('ball', 0, 0, Math.min(0.35, h * 0.3), w, d, h - Math.min(0.35, h * 0.3), 'soft')]
+      {
+      // Topf und eine buschige Krone aus drei Kugeln
+      const pot = Math.min(0.35, h * 0.3)
+      const fh = h - pot
+      return [
+        P('cyl', 0, 0, 0, w * 0.6, d * 0.6, pot, 'dark'),
+        P('ball', 0, 0, pot, w * 0.85, d * 0.85, fh * 0.7, 'soft'),
+        P('ball', -w * 0.18, d * 0.1, pot + fh * 0.35, w * 0.6, d * 0.6, fh * 0.55, 'soft'),
+        P('ball', w * 0.16, -d * 0.12, pot + fh * 0.45, w * 0.55, d * 0.55, fh * 0.55, 'soft'),
+      ]
+    }
     default:
       return [P('box', 0, 0, 0, w, d, h)]
   }
