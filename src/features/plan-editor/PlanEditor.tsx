@@ -6,7 +6,7 @@ import { addFixture, addOpening, addRoom, addWall, calibrateUnderlay, clampOpeni
 import { fixturePose, SWITCH_KINDS, SWITCH_LABEL, switchOnWall } from '../../core/fixtures'
 import {
   bounds,
-  centroid,
+  labelPoint,
   dist,
   distToSegment,
   formatArea,
@@ -75,6 +75,9 @@ function fitView(floor: Floor, w: number, h: number): View {
   const scale = clampScale(Math.min((w - 2 * pad) / bw, (h - 2 * pad) / bh))
   return { scale, ox: (w - bw * scale) / 2 - b.min.x * scale, oy: (h - bh * scale) / 2 - b.min.y * scale }
 }
+
+/** Außenbereiche im Plan leicht eingefärbt: Rasen grün, Holzdeck hellbraun, Steinplatten grau */
+const OUTDOOR_FILL: Record<string, string> = { grass: '#e3f0d3', deck: '#f0e2cf', stone: '#ebe8e2', tiles: '#ebe8e2', wood: '#f0e2cf', carpet: '#efe3e3' }
 
 export function PlanEditor({ floor }: { floor: Floor }) {
   const tool = useStore((s) => s.tool)
@@ -618,7 +621,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
         {o.kind === 'window' && shut.has(o.id) && cls !== 'draft' && (() => {
           // Rollladen außen vor dem Fenster: Balken, je dunkler desto weiter zu
           const probe = off(c, t + 0.25)
-          const outside = shown.rooms.some((rm) => pointInPolygon(probe, rm.polygon)) ? -1 : 1
+          const outside = shown.rooms.some((rm) => !rm.outdoor && pointInPolygon(probe, rm.polygon)) ? -1 : 1
           const a = off(p1, outside * (t + 3 / view.scale))
           const b = off(p2, outside * (t + 3 / view.scale))
           const v = shut.get(o.id)!
@@ -768,7 +771,12 @@ export function PlanEditor({ floor }: { floor: Floor }) {
 
         <g className="rooms">
           {shown.rooms.map((r) => (
-            <polygon key={r.id} className={`room${isSel('room', r.id) ? ' sel' : ''}${lit.has(r.id) ? ' lit' : ''}`} style={lit.has(r.id) ? ({ '--lit': `${Math.round(10 + 22 * lit.get(r.id)!)}%` } as React.CSSProperties) : undefined} points={r.polygon.map(pt).join(' ')} />
+            <polygon
+              key={r.id}
+              className={`room${isSel('room', r.id) ? ' sel' : ''}${lit.has(r.id) ? ' lit' : ''}`}
+              style={{ ...(lit.has(r.id) ? { '--lit': `${Math.round(10 + 22 * lit.get(r.id)!)}%` } : {}), ...(r.outdoor ? { '--room': OUTDOOR_FILL[r.surface ?? 'grass'] ?? OUTDOOR_FILL.grass } : {}) } as React.CSSProperties}
+              points={r.polygon.map(pt).join(' ')}
+            />
           ))}
         </g>
 
@@ -818,7 +826,7 @@ export function PlanEditor({ floor }: { floor: Floor }) {
 
         <g className="labels">
           {shown.rooms.map((r) => {
-            const c = centroid(r.polygon)
+            const c = labelPoint(r.polygon)
             const b = bounds(r.polygon)!
             // Beschriftung nur, wenn sie in den Raum passt (sonst überlappen Namen beim Herauszoomen)
             const px = (b.max.x - b.min.x) * view.scale

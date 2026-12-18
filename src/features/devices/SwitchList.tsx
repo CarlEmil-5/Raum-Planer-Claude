@@ -7,7 +7,7 @@ import { DeviceControl } from './DeviceControl'
 import { useFixtureState } from './useFixtureState'
 import { deviceIcon } from './deviceIcon'
 import type { Furniture } from '../../core/model'
-import { isActive, isTvShape, type Controllable } from '../../core/devices'
+import { deviceShapeKind, isActive, type Controllable } from '../../core/devices'
 
 function Row({ floor, f }: { floor: Floor; f: Controllable }) {
   const select = useStore((s) => s.select)
@@ -30,7 +30,7 @@ function Row({ floor, f }: { floor: Floor; f: Controllable }) {
 
 /** Alle Schalter der Etage auf einen Blick, mit schnellem Schalten */
 export function SwitchList({ floor }: { floor: Floor }) {
-  const items: Controllable[] = [...floor.fixtures.filter((f) => isSwitch(f) && f.device), ...floor.furniture.filter((x: Furniture) => isTvShape(x.shape) && x.device)]
+  const items: Controllable[] = [...floor.fixtures.filter((f) => isSwitch(f) && f.device), ...floor.furniture.filter((x: Furniture) => deviceShapeKind(x.shape) && x.device)]
   const setTool = useStore((s) => s.setTool)
   return (
     <div className="switches">

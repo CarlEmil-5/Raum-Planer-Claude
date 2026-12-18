@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Tone } from '../../core/catalog'
+import type { FloorSurface, Room } from '../../core/model'
 
 /**
  * Materialien für die moderne 3D-Ansicht, bewusst stilisiert: klare Farbflächen statt echter Holz- oder
@@ -61,6 +62,19 @@ const PALETTE: Record<string, Partial<Record<Tone, Finish>>> = {
   art: { dark: { color: '#2f2f31', roughness: 0.5 }, accent: { color: '#c7a27c', roughness: 0.8 } },
   monitor: { dark: { color: '#1a1a1c', roughness: 0.25, metalness: 0.3 } },
   mirror: { glass: GLASS },
+  railing: { dark: { color: '#5d636c', roughness: 0.4, metalness: 0.6 }, accent: { color: '#2f80ed', roughness: 0.4 }, glass: { color: '#dff0fb', roughness: 0.04, metalness: 0.1, opacity: 0.28 } },
+  path: { soft: { color: '#d8d2c6', roughness: 0.95, rounded: true } },
+  'sun-lounger': { base: { color: '#b98a5e', roughness: 0.6 }, soft: { color: '#f7f3ea', roughness: 0.95, rounded: true } },
+  'outdoor-sofa': { base: { color: '#b98a5e', roughness: 0.6 }, soft: { color: '#f4efe6', roughness: 1, rounded: true }, dark: { color: '#5fb7c9', roughness: 1, rounded: true } },
+  'garden-table': { soft: { color: '#c79a6b', roughness: 0.6 }, dark: { color: '#9c7149', roughness: 0.6 } },
+  'garden-chair': { soft: { color: '#ffb703', roughness: 0.9, rounded: true }, dark: { color: '#9c7149', roughness: 0.6 }, base: { color: '#c79a6b', roughness: 0.6 } },
+  bbq: { dark: { color: '#2b2b2e', roughness: 0.4, metalness: 0.4 }, base: { color: '#c0c4c9', roughness: 0.3, metalness: 0.8 } },
+  'garden-lamp': { dark: { color: '#33363b', roughness: 0.5, metalness: 0.4 }, light: { ...SHADE, color: '#fff7e6' } },
+  fence: { soft: { color: '#fbfaf6', roughness: 0.7 }, base: { color: '#e9e4da', roughness: 0.7 } },
+  'cinema-screen': { base: { color: '#151517', roughness: 0.6 }, dark: { color: '#f4f4f2', roughness: 0.9 } },
+  'cinema-seat': { soft: { color: '#b3202c', roughness: 1, rounded: true }, base: { color: '#2a2a2e', roughness: 0.7, rounded: true }, dark: { color: '#3b2230', roughness: 1 } },
+  'acoustic-panel': { soft: { color: '#3d5a80', roughness: 1, rounded: true } },
+  beanbag: { soft: { color: '#ffb703', roughness: 1 } },
 }
 
 const DEFAULT: Record<Tone, Finish> = {
@@ -75,6 +89,7 @@ const DEFAULT: Record<Tone, Finish> = {
 /** Oberfläche eines Möbelteils. index streut die Akzentfarben (z. B. Buchrücken). */
 export function finishFor(shape: string, tone: Tone, index = 0): Finish {
   if (tone === 'accent' && shape === 'shelf') return { color: ACCENTS[index % ACCENTS.length], roughness: 0.85 }
+  if (shape.startsWith('art-')) return PALETTE.art[tone] ?? DEFAULT[tone]
   return PALETTE[shape]?.[tone] ?? DEFAULT[tone]
 }
 
@@ -152,6 +167,127 @@ export function tileTexture(): THREE.Texture {
 
 /** Bodenbelag nach Raumname: Bad, WC, Küche, Flur gefliest, sonst Holz */
 export const floorKind = (roomName: string): 'tiles' | 'wood' => (/bad|wc|dusche|küche|kueche|flur|diele|hwr|keller/i.test(roomName) ? 'tiles' : 'wood')
+
+/** Bodenbelag eines Raums: ausdrücklich gewählt, sonst nach Name */
+export const surfaceOf = (room: Room): FloorSurface => room.surface ?? floorKind(room.name)
+
+const surfaceTex = new Map<string, THREE.Texture>()
+function cached(key: string, make: () => THREE.Texture) {
+  let t = surfaceTex.get(key)
+  if (!t) {
+    t = make()
+    surfaceTex.set(key, t)
+  }
+  return t
+}
+
+/** Rasen, stilisiert: zwei Grüntöne in breiten Mähstreifen und ein paar hellere Halme */
+export const grassTexture = () =>
+  cached('grass', () =>
+    canvasTexture((g, s) => {
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = i % 2 ? '#86bd5e' : '#7bb355'
+        g.fillRect(0, (i * s) / 6, s, s / 6)
+      }
+      let seed = 11
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      for (let i = 0; i < 900; i++) {
+        g.fillStyle = rnd() > 0.5 ? 'rgba(160,210,110,.55)' : 'rgba(80,140,60,.45)'
+        g.fillRect(rnd() * s, rnd() * s, 3, 9)
+      }
+    }, 512),
+  )
+
+/** Steinplatten 60 × 60 cm, leicht unterschiedliche Grautöne */
+export const stoneTexture = () =>
+  cached('stone', () =>
+    canvasTexture((g, s) => {
+      g.fillStyle = '#b9b3a8'
+      g.fillRect(0, 0, s, s)
+      let seed = 5
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      const n = 2
+      for (let r = 0; r < n; r++)
+        for (let c = 0; c < n; c++) {
+          const v = 214 + Math.round(rnd() * 14)
+          g.fillStyle = `rgb(${v},${v - 4},${v - 12})`
+          g.fillRect((c * s) / n + 4, (r * s) / n + 4, s / n - 8, s / n - 8)
+        }
+    }, 512),
+  )
+
+/** Holzdeck: graubraune Dielen mit deutlichen Fugen */
+export const deckTexture = () =>
+  cached('deck', () =>
+    canvasTexture((g, s) => {
+      g.fillStyle = '#6e5440'
+      g.fillRect(0, 0, s, s)
+      const rows = 8
+      let seed = 9
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      for (let r = 0; r < rows; r++) {
+        const shade = 0.92 + rnd() * 0.12
+        g.fillStyle = `rgb(${[178, 140, 106].map((v) => Math.round(v * shade)).join(',')})`
+        g.fillRect(0, (r * s) / rows + 3, s, s / rows - 6)
+      }
+    }, 512),
+  )
+
+/** Teppich: fast einfarbig, ganz feines Muster */
+export const carpetTexture = () =>
+  cached('carpet', () =>
+    canvasTexture((g, s) => {
+      g.fillStyle = '#ffffff'
+      g.fillRect(0, 0, s, s)
+      let seed = 3
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      for (let i = 0; i < 2500; i++) {
+        g.fillStyle = `rgba(0,0,0,${0.03 + rnd() * 0.04})`
+        g.fillRect(rnd() * s, rnd() * s, 2, 2)
+      }
+    }, 256),
+  )
+
+/** Sternenhimmel für die Kinodecke: viele kleine Lichtpunkte (als Leuchtbild) */
+export const starTexture = () =>
+  cached('stars', () => {
+    const t = canvasTexture((g, s) => {
+      g.fillStyle = '#000000'
+      g.fillRect(0, 0, s, s)
+      let seed = 21
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      for (let i = 0; i < 140; i++) {
+        const r = rnd() < 0.12 ? 2.6 : 1.3
+        g.fillStyle = rnd() > 0.8 ? '#cfe3ff' : '#fff6dc'
+        g.beginPath()
+        g.arc(rnd() * s, rnd() * s, r, 0, Math.PI * 2)
+        g.fill()
+      }
+    }, 512)
+    t.repeat.set(1 / 2.5, 1 / 2.5)
+    return t
+  })
+
+/** Dachziegel stilisiert: Reihen mit hellerer Oberkante; eine Kachel = 1 m */
+export const roofTexture = () =>
+  cached('roof', () => {
+    const t = canvasTexture((g, s) => {
+      const rows = 4
+      for (let r = 0; r < rows; r++) {
+        const y = (r * s) / rows
+        g.fillStyle = '#ffffff'
+        g.fillRect(0, y, s, s / rows)
+        g.fillStyle = 'rgba(0,0,0,.16)'
+        g.fillRect(0, y + s / rows - 10, s, 10)
+        g.fillStyle = 'rgba(0,0,0,.08)'
+        for (let c = 0; c < 6; c++) g.fillRect(((c + (r % 2) * 0.5) * s) / 6, y, 3, s / rows)
+      }
+    }, 256)
+    t.repeat.set(1, 1)
+    return t
+  })
+
+export const CARPET = '#8c2f39'
 
 let slatTex: THREE.Texture | null = null
 

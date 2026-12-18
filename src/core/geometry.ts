@@ -159,3 +159,32 @@ export function bounds(points: readonly Vec2[]): { min: Vec2; max: Vec2 } | null
   }
   return { min: { x: minX, y: minY }, max: { x: maxX, y: maxY } }
 }
+
+/**
+ * Gute Stelle für die Beschriftung eines Raums: der Schwerpunkt, wenn er gut im Raum liegt,
+ * sonst der Punkt im Raum mit dem größten Abstand zu den Rändern (z. B. bei L-förmigen Gärten um das Haus).
+ */
+export function labelPoint(poly: readonly Vec2[]): Vec2 {
+  const c = centroid(poly)
+  const n = poly.length
+  const edge = (p: Vec2) => Math.min(...poly.map((a, i) => distToSegment(p, a, poly[(i + 1) % n])))
+  const b = bounds(poly)
+  if (!b || n < 3) return c
+  const size = Math.min(b.max.x - b.min.x, b.max.y - b.min.y)
+  if (pointInPolygon(c, poly) && edge(c) >= size * 0.25) return c
+  const step = Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 48
+  let best = c
+  let bestD = pointInPolygon(c, poly) ? edge(c) : -1
+  for (let x = b.min.x + step / 2; x < b.max.x; x += step)
+    for (let y = b.min.y + step / 2; y < b.max.y; y += step) {
+      const p = { x, y }
+      if (!pointInPolygon(p, poly)) continue
+      // Gleich gute Stellen: die näher am Schwerpunkt
+      const d = edge(p) - dist(p, c) * 1e-3
+      if (d > bestD) {
+        bestD = d
+        best = p
+      }
+    }
+  return best
+}

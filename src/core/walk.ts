@@ -1,4 +1,4 @@
-import { centroid, dist, pointInPolygon, wallPieces } from './geometry'
+import { centroid, dist, distToSegment, labelPoint, pointInPolygon, wallPieces } from './geometry'
 import { fixturePose } from './fixtures'
 import type { Floor, Room, Vec2 } from './model'
 
@@ -75,6 +75,8 @@ export const headingTo = (from: Vec2, to: Vec2): number => Math.atan2(to.x - fro
  */
 export function spawnPoint(room: Room, floor: Floor): { pos: Vec2; heading: number } {
   const c = centroid(room.polygon)
+  // Punkt sicher im Raum (bei L-Formen liegt der Schwerpunkt mitunter außerhalb)
+  const mid2 = labelPoint(room.polygon)
   const inside = (p: Vec2) => pointInPolygon(p, room.polygon)
   for (const o of floor.openings) {
     if (o.kind === 'window') continue
@@ -86,9 +88,13 @@ export function spawnPoint(room: Room, floor: Floor): { pos: Vec2; heading: numb
     for (const side of [1, -1]) {
       const p = { x: mid.x - u.y * side * 0.45, y: mid.y + u.x * side * 0.45 }
       if (!inside(p)) continue
-      // Ein Stück in Richtung Raummitte gehen, damit das offene Türblatt nicht die Sicht verdeckt
-      const h = headingTo(p, c)
-      const step = Math.min(0.75, Math.max(0, dist(p, c) - 0.6))
+      // Blick in den Raum: zur Raummitte, außer sie liegt schräg hinter der Wand (L-förmige Räume, Garten ums Haus);
+      // dann geradeaus von der Tür weg. Ein Stück gehen, damit das offene Türblatt nicht die Sicht verdeckt.
+      const into = Math.atan2(-u.y * side, u.x * side)
+      const toMid = headingTo(p, mid2)
+      const off = Math.atan2(Math.sin(toMid - into), Math.cos(toMid - into))
+      const h = Math.abs(off) < Math.PI / 3 ? toMid : into + Math.sign(off) * (Math.PI / 4)
+      const step = Math.min(0.75, Math.max(0, dist(p, mid2) - 0.6))
       const q = { x: p.x + Math.sin(h) * step, y: p.y + Math.cos(h) * step }
       return { pos: inside(q) ? q : p, heading: h }
     }
@@ -134,4 +140,31 @@ export function panelInReach(floor: Floor, pos: Vec2, reach = PANEL_REACH): Pane
   return panelSpots(floor)
     .filter((s) => dist(s.point, pos) <= reach && (!here || roomAt(floor, s.stand)?.id === here.id))
     .sort((a, b) => dist(a.point, pos) - dist(b.point, pos))[0]
+}
+
+/** Abstand eines Punkts zum Rand eines Vielecks (0 innen) */
+function outsideDistance(p: Vec2, poly: readonly Vec2[]): number {
+  if (pointInPolygon(p, poly)) return 0
+  let best = Infinity
+  for (let i = 0; i < poly.length; i++) best = Math.min(best, distToSegment(p, poly[i], poly[(i + 1) % poly.length]))
+  return best
+}
+
+/**
+ * Begehbar: innerhalb eines Raums der Etage (mit etwas Spielraum für Türlaibungen).
+ * So läuft man im Garten nicht über das Grundstück hinaus und aus der Haustür nicht ins Leere.
+ */
+export function walkable(floor: Floor, p: Vec2, slack = 0.3): boolean {
+  if (!floor.rooms.length) return true
+  return floor.rooms.some((r) => outsideDistance(p, r.polygon) <= slack)
+}
+
+/** Schritt nur zulassen, wenn er begehbar endet; sonst entlang einer Achse gleiten */
+export function keepWalkable(floor: Floor, before: Vec2, after: Vec2): Vec2 {
+  if (walkable(floor, after) || !walkable(floor, before)) return after
+  const alongX = { x: after.x, y: before.y }
+  if (walkable(floor, alongX)) return alongX
+  const alongY = { x: before.x, y: after.y }
+  if (walkable(floor, alongY)) return alongY
+  return before
 }

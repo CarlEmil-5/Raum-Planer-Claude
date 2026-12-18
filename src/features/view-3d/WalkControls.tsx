@@ -24,7 +24,9 @@ export function WalkControls({
   elevation,
   input,
   flyIn = true,
+  onLanded,
   onPose,
+  area,
 }: {
   start: Pose
   segments: Segment[]
@@ -32,7 +34,11 @@ export function WalkControls({
   input: WalkInput
   /** Kamera vom bisherigen Standpunkt sanft heranfliegen lassen */
   flyIn?: boolean
+  /** Meldet, wenn die Kamera angekommen ist (sofort, wenn sie nicht hineinfliegt) */
+  onLanded?: () => void
   onPose: (p: Pose) => void
+  /** Begehbare Fläche: liefert den erlaubten Standpunkt nach einem Schritt (z. B. nicht über das Grundstück hinaus) */
+  area?: (before: Vec2, after: Vec2) => Vec2
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const gl = useThree((s) => s.gl)
@@ -46,6 +52,11 @@ export function WalkControls({
   const lastReport = useRef(0)
 
   const size = useThree((s) => s.size)
+  useEffect(() => {
+    if (!flyIn) onLanded?.()
+    // nur beim Start des Rundgangs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   useEffect(() => {
     const cam = get().camera as THREE.PerspectiveCamera
     const prevFov = cam.fov
@@ -170,6 +181,7 @@ export function WalkControls({
       }
       const before = pos.current
       pos.current = collide(before, next, segments)
+      if (area) pos.current = area(before, pos.current)
       // Steckt man beim Auto-Laufen fest, Ziel aufgeben
       if (inp.target && Math.hypot(pos.current.x - before.x, pos.current.y - before.y) < 1e-4) inp.arrive()
     }
@@ -183,7 +195,10 @@ export function WalkControls({
       const e = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2
       camera.position.lerpVectors(f.fromPos, eye, e)
       camera.quaternion.slerpQuaternions(f.fromQ, q, e)
-      if (f.t >= 1) fly.current = null
+      if (f.t >= 1) {
+        fly.current = null
+        onLanded?.()
+      }
     } else {
       camera.position.copy(eye)
       camera.quaternion.copy(q)

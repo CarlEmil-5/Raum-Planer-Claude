@@ -6,11 +6,33 @@ import { pressCancel, pressEnd, pressStart } from '../../app/gestures'
 import { isClimate, isSensor, TEMP_RANGE, tapOpensOptions, type ClimateState, type Controllable } from '../../core/devices'
 import { fixturePose, isSwitch } from '../../core/fixtures'
 import * as THREE from 'three'
-import { furnitureParts, type Part } from '../../core/catalog'
-import { bounds, centroid, dist, pointInPolygon, wallPieces } from '../../core/geometry'
-import type { Fixture, Floor, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
+import { furnitureParts, isAnimalArt, type Part } from '../../core/catalog'
+import { bounds, centroid, dist, distToSegment, pointInPolygon, wallPieces } from '../../core/geometry'
+import type { Fixture, Floor, FloorSurface, Furniture, Opening, Room, Vec2, Wall } from '../../core/model'
+import { ceilingHoles, floorHoles } from '../../core/structures'
 import type { Look3d, Selection } from '../../app/store'
-import { finishFor, floorKind, glowTexture, panelTexture, SLAT, tvTexture, slatTexture, SURFACES, tileTexture, woodTexture, type Finish } from './materials'
+import { animalTexture } from './artTextures'
+import {
+  CARPET,
+  carpetTexture,
+  deckTexture,
+  finishFor,
+  glowTexture,
+  grassTexture,
+  panelTexture,
+  roofTexture,
+  SLAT,
+  starTexture,
+  stoneTexture,
+  surfaceOf,
+  tvTexture,
+  slatTexture,
+  SURFACES,
+  tileTexture,
+  woodTexture,
+  type Finish,
+} from './materials'
+import { CUSTOM_MODELS } from './models'
 
 /**
  * Das Gebäude in 3D, direkt aus dem Datenmodell. Zwei Darstellungen:
@@ -21,7 +43,7 @@ import { finishFor, floorKind, glowTexture, panelTexture, SLAT, tvTexture, slatT
 const CLAY = { wall: '#f2ede5', floor: '#e4d8c6', base: '#d8cab8', soft: '#f3eee6', dark: '#b2a491', edge: '#5f564c', glass: '#bcd3e6' } as const
 const SELECTED = '#8fb0ff'
 const LOW_WALL = 1.05
-const SLAB = 0.08
+export const SLAB = 0.08
 /** Klicks unterscheiden sich vom Drehen der Ansicht durch kaum bewegten Zeiger */
 const isClick = (e: ThreeEvent<MouseEvent>) => e.delta < 6
 
@@ -39,6 +61,10 @@ interface Ctx extends BuildingEvents {
   look: Look3d
   selection: Selection | null
   rooms: Room[]
+  /** Außenfarbe der Etage (Fassade) */
+  facade: string
+  /** Nur Kulisse (andere Etage im Rundgang): nichts bedienbar */
+  shell: boolean
   /** Wie weit jedes Fenster per Rollladen geschlossen ist (0 bis 1) */
   shutters: Map<string, number>
 }
@@ -67,12 +93,39 @@ function polygonShape(poly: readonly Vec2[]) {
   return new THREE.Shape(poly.map((p) => new THREE.Vector2(p.x, -p.y)))
 }
 
-function RoomFloor({ room, elevation, ctx, walk }: { room: Room; elevation: number; ctx: Ctx; walk: boolean }) {
-  const geo = useMemo(() => new THREE.ExtrudeGeometry(polygonShape(room.polygon), { depth: SLAB, bevelEnabled: false }), [room.polygon])
+/** Umriss mit Löchern (Treppenöffnungen, Becken) als Fläche */
+function holedShape(poly: readonly Vec2[], holes: readonly Vec2[][]) {
+  const shape = polygonShape(poly)
+  for (const h of holes) shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, -p.y))))
+  return shape
+}
+
+/** Bodenbelag: Holz, Fliesen, Teppich, Rasen, Steinplatten oder Holzdeck, stilisiert (keine Fotos) */
+function surfaceLook(surface: FloorSurface): { map: THREE.Texture; color: string; roughness: number } {
+  switch (surface) {
+    case 'tiles':
+      return { map: tileTexture(), color: '#ffffff', roughness: 0.35 }
+    case 'grass':
+      return { map: grassTexture(), color: '#ffffff', roughness: 1 }
+    case 'stone':
+      return { map: stoneTexture(), color: '#ffffff', roughness: 0.9 }
+    case 'deck':
+      return { map: deckTexture(), color: '#ffffff', roughness: 0.75 }
+    case 'carpet':
+      return { map: carpetTexture(), color: CARPET, roughness: 1 }
+    default:
+      return { map: woodTexture(), color: '#ffffff', roughness: 0.55 }
+  }
+}
+
+function RoomFloor({ room, elevation, ctx, walk, holes }: { room: Room; elevation: number; ctx: Ctx; walk: boolean; holes: Vec2[][] }) {
+  const key = JSON.stringify(holes)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const geo = useMemo(() => new THREE.ExtrudeGeometry(holedShape(room.polygon, holes), { depth: SLAB, bevelEnabled: false }), [room.polygon, key])
   useEffect(() => () => geo.dispose(), [geo])
   const sel = ctx.selection?.kind === 'room' && ctx.selection.id === room.id && !walk
   const modern = ctx.look === 'modern'
-  const map = modern ? (floorKind(room.name) === 'tiles' ? tileTexture() : woodTexture()) : null
+  const look = surfaceLook(surfaceOf(room))
   return (
     <mesh
       geometry={geo}
@@ -80,28 +133,136 @@ function RoomFloor({ room, elevation, ctx, walk }: { room: Room; elevation: numb
       position={[0, elevation - SLAB, 0]}
       receiveShadow
       onClick={(e) => {
-        if (!isClick(e)) return
+        if (!isClick(e) || ctx.shell) return
         e.stopPropagation()
         ctx.onRoom?.(room, e.point, e)
       }}
     >
       {modern ? (
-        <meshStandardMaterial map={map} color={sel ? '#c9d6ff' : '#ffffff'} roughness={floorKind(room.name) === 'tiles' ? 0.35 : 0.55} />
+        <meshStandardMaterial map={look.map} color={sel ? '#c9d6ff' : look.color} roughness={look.roughness} />
       ) : (
-        <meshStandardMaterial color={sel ? SELECTED : CLAY.floor} roughness={1} />
+        <meshStandardMaterial color={sel ? SELECTED : room.outdoor ? '#d9d2c4' : CLAY.floor} roughness={1} />
       )}
       {!modern && <ClayLines />}
     </mesh>
   )
 }
 
-function Ceiling({ room, height }: { room: Room; height: number }) {
-  const geo = useMemo(() => new THREE.ShapeGeometry(polygonShape(room.polygon)), [room.polygon])
+/** Decke eines Raums; im Kino als Sternenhimmel (dunkel mit leuchtenden Punkten) */
+function Ceiling({ room, height, holes, stars }: { room: Room; height: number; holes: Vec2[][]; stars: boolean }) {
+  const key = JSON.stringify(holes)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const geo = useMemo(() => new THREE.ShapeGeometry(holedShape(room.polygon, holes)), [room.polygon, key])
   useEffect(() => () => geo.dispose(), [geo])
   return (
-    <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, height, 0]} castShadow>
-      <meshStandardMaterial color={SURFACES.ceiling.color} roughness={0.95} side={THREE.DoubleSide} />
+    // 3 mm unter der Unterseite der Decke darüber, damit beide Flächen nicht flackern
+    <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, height - 0.003, 0]} castShadow>
+      {stars ? (
+        <meshStandardMaterial color="#141a33" roughness={1} emissive="#ffffff" emissiveMap={starTexture()} emissiveIntensity={1.8} side={THREE.DoubleSide} />
+      ) : (
+        <meshStandardMaterial color={SURFACES.ceiling.color} roughness={0.95} side={THREE.DoubleSide} />
+      )}
     </mesh>
+  )
+}
+
+/** Raumhöhe: niedrigste Wand am Umriss des Raums (Brüstungen der Dachterrasse zählen nicht für andere Räume) */
+function roomHeight(floor: Floor, room: Room, fallback: number): number {
+  const n = room.polygon.length
+  const hs = floor.walls
+    .filter((w) => {
+      const m = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }
+      return room.polygon.some((p, i) => distToSegment(m, p, room.polygon[(i + 1) % n]) < 0.05)
+    })
+    .map((w) => w.height)
+  return hs.length ? Math.min(...hs) : fallback
+}
+
+/**
+ * Satteldach über einem Raum (z. B. Dachhaus auf der Dachterrasse): First über der längeren Seite,
+ * 35° Neigung, 30 cm Überstand, Giebeldreiecke in Fassadenfarbe, Firstkappe, Stirnbretter und Regenrinnen.
+ */
+function GableRoof({ room, base, wallT, color, facade, modern }: { room: Room; base: number; wallT: number; color: string; facade: string; modern: boolean }) {
+  const b = bounds(room.polygon)!
+  const along = b.max.x - b.min.x >= b.max.y - b.min.y // First in x-Richtung
+  const len = (along ? b.max.x - b.min.x : b.max.y - b.min.y) + wallT
+  const hs = ((along ? b.max.y - b.min.y : b.max.x - b.min.x) + wallT) / 2
+  const o = 0.3
+  const pitch = (35 * Math.PI) / 180
+  const tan = Math.tan(pitch)
+  const th = 0.12
+  const slope = (hs + o) / Math.cos(pitch)
+  const rise = hs * tan
+  const cx = (b.min.x + b.max.x) / 2
+  const cz = (b.min.y + b.max.y) / 2
+  const tiles = useMemo(() => {
+    const t = roofTexture().clone()
+    t.needsUpdate = true
+    t.repeat.set(len + 2 * o, slope / 0.9)
+    return t
+  }, [len, slope])
+  useEffect(() => () => tiles.dispose(), [tiles])
+  const gable = useMemo(() => {
+    const shape = new THREE.Shape([new THREE.Vector2(-hs, 0), new THREE.Vector2(hs, 0), new THREE.Vector2(0, rise)])
+    const g = new THREE.ExtrudeGeometry(shape, { depth: wallT, bevelEnabled: false })
+    g.translate(0, 0, -wallT / 2)
+    return g
+  }, [hs, rise, wallT])
+  useEffect(() => () => gable.dispose(), [gable])
+  const roofC = modern ? color : CLAY.dark
+  const wallC = modern ? facade : CLAY.wall
+  const trim = modern ? '#ffffff' : CLAY.soft
+  // Mitte einer Dachfläche (lokal: x = quer zum First, Seite s = ±1)
+  const xm = (hs + o) / 2
+  const yUnder = rise - xm * tan
+  const nx = Math.sin(pitch)
+  const ny = Math.cos(pitch)
+  return (
+    <group position={[cx, base, cz]} rotation={[0, along ? 0 : Math.PI / 2, 0]}>
+      {/* Lokal: x entlang des Firsts, z quer dazu */}
+      {[-1, 1].map((sd) => (
+        <mesh key={sd} position={[0, yUnder + (ny * th) / 2, sd * (xm + (nx * th) / 2)]} rotation={[sd * pitch, 0, 0]} castShadow receiveShadow>
+          <boxGeometry args={[len + 2 * o, th, slope]} />
+          <meshStandardMaterial attach="material-0" color={trim} roughness={0.6} />
+          <meshStandardMaterial attach="material-1" color={trim} roughness={0.6} />
+          <meshStandardMaterial attach="material-2" map={modern ? tiles : null} color={roofC} roughness={0.7} />
+          <meshStandardMaterial attach="material-3" color={modern ? '#e9dfcf' : CLAY.soft} roughness={0.9} />
+          <meshStandardMaterial attach="material-4" color={trim} roughness={0.6} />
+          <meshStandardMaterial attach="material-5" color={trim} roughness={0.6} />
+        </mesh>
+      ))}
+      {/* Giebeldreiecke auf den Stirnwänden */}
+      {[-1, 1].map((sd) => (
+        <mesh key={`g${sd}`} geometry={gable} position={[sd * (len / 2 - wallT / 2), 0, 0]} rotation={[0, Math.PI / 2, 0]} castShadow receiveShadow>
+          <meshStandardMaterial color={wallC} roughness={0.9} />
+        </mesh>
+      ))}
+      {/* Rundes Giebelfenster */}
+      {[-1, 1].map((sd) => (
+        <group key={`w${sd}`} position={[sd * (len / 2 + 0.004), rise * 0.42, 0]} rotation={[0, (sd * Math.PI) / 2, 0]}>
+          <mesh>
+            <circleGeometry args={[Math.min(0.28, rise * 0.22), 32]} />
+            <meshStandardMaterial color="#9fc7e8" roughness={0.1} metalness={0.2} />
+          </mesh>
+          <mesh position={[0, 0, 0.002]}>
+            <torusGeometry args={[Math.min(0.28, rise * 0.22), 0.035, 10, 32]} />
+            <meshStandardMaterial color={trim} roughness={0.5} />
+          </mesh>
+        </group>
+      ))}
+      {/* Firstkappe */}
+      <mesh position={[0, rise + th / Math.cos(pitch) - 0.02, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.1, 0.1, len + 2 * o + 0.04, 20]} />
+        <meshStandardMaterial color={modern ? new THREE.Color(color).multiplyScalar(0.75).getStyle() : CLAY.dark} roughness={0.6} />
+      </mesh>
+      {/* Regenrinnen an der Traufe */}
+      {[-1, 1].map((sd) => (
+        <mesh key={`r${sd}`} position={[0, rise - (hs + o) * tan - 0.02, sd * (hs + o + 0.05)]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.055, 0.055, len + 2 * o, 16, 1, true, Math.PI, Math.PI]} />
+          <meshStandardMaterial color={modern ? '#cfd5da' : CLAY.soft} roughness={0.35} metalness={0.6} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </group>
   )
 }
 
@@ -180,7 +341,7 @@ function Shutter({ width, top, height, closure, z, clay }: { width: number; top:
 }
 
 /** Bild des Fernsehers: blendet beim Einschalten auf (mit kurzem Aufleuchten), wirft etwas Licht in den Raum */
-function TvScreen({ part, on }: { part: Part; on: boolean }) {
+function TvScreen({ part, on, light: withLight = true }: { part: Part; on: boolean; light?: boolean }) {
   const mat = useRef<THREE.MeshBasicMaterial>(null)
   const light = useRef<THREE.PointLight>(null)
   const shown = useRef(on ? 1 : 0)
@@ -206,7 +367,7 @@ function TvScreen({ part, on }: { part: Part; on: boolean }) {
         <planeGeometry args={[w, h]} />
         <meshBasicMaterial ref={mat} map={tvTexture()} transparent opacity={0} toneMapped={false} />
       </mesh>
-      <pointLight ref={light} position={[0, 0, 0.5]} intensity={0} distance={4} decay={2} color="#9cc4ff" />
+      {withLight && <pointLight ref={light} position={[0, 0, 0.5]} intensity={0} distance={4} decay={2} color="#9cc4ff" />}
     </group>
   )
 }
@@ -639,7 +800,27 @@ function DoorModel({ o, t, wallHeight }: { o: Opening; t: number; wallHeight: nu
   )
 }
 
-function WallModel({ wall, openings, elevation, cut, ctx }: { wall: Wall; openings: Opening[]; elevation: number; cut: number; ctx: Ctx }) {
+/** Farbe einer Wandseite: Wandfarbe des Raums dahinter, außen (oder zu einem Außenbereich) die Fassadenfarbe */
+function sideColor(ctx: Ctx, probe: Vec2): string {
+  const room = ctx.rooms.find((r) => pointInPolygon(probe, r.polygon))
+  if (!room || room.outdoor) return ctx.facade
+  return room.color ?? SURFACES.wall.color
+}
+
+/** Sechs Materialien einer Wandscheibe: Stirnseiten, oben, unten, Vorder- und Rückseite (Box-Reihenfolge +x, -x, +y, -y, +z, -z) */
+function WallMats({ front, back, end, top, selected, modern }: { front: string; back: string; end: string; top: string; selected: boolean; modern: boolean }) {
+  const r = SURFACES.wall.roughness
+  const colors = [end, end, top, top, front, back]
+  return (
+    <>
+      {colors.map((c, i) => (
+        <meshStandardMaterial key={i} attach={`material-${i}`} color={selected ? SELECTED : modern ? c : CLAY.wall} roughness={modern ? r : 1} />
+      ))}
+    </>
+  )
+}
+
+function WallModel({ wall, openings, elevation, cut, ctx, drop }: { wall: Wall; openings: Opening[]; elevation: number; cut: number; ctx: Ctx; drop: number }) {
   const len = dist(wall.a, wall.b)
   if (len < 1e-6) return null
   const angle = -Math.atan2(wall.b.y - wall.a.y, wall.b.x - wall.a.x)
@@ -652,18 +833,27 @@ function WallModel({ wall, openings, elevation, cut, ctx }: { wall: Wall; openin
     .filter((p) => p.top - p.bottom > 1e-4)
     // Ecken schließen: an den Wandenden um die halbe Stärke verlängern
     .map((p) => ({ ...p, from: p.from < 1e-6 ? -t / 2 : p.from, to: p.to > len - 1e-6 ? len + t / 2 : p.to }))
+    // Obere Etagen: Wand reicht bis zur Wand darunter (durch die Decke), damit die Fassade durchgeht
+    .map((p) => ({ ...p, bottom: p.bottom < 1e-6 ? -drop : p.bottom }))
   const onClick = (e: ThreeEvent<MouseEvent>) => {
-    if (!isClick(e) || !ctx.onSelect) return
+    if (!isClick(e) || !ctx.onSelect || ctx.shell) return
     e.stopPropagation()
     ctx.onSelect({ kind: 'wall', id: wall.id })
   }
-  const wallFinish: Finish = modern ? SURFACES.wall : { color: CLAY.wall, roughness: 1 }
+  // Seitenfarben: +z zeigt im Plan zur Normalen (-u.y, u.x)
+  const u = { x: (wall.b.x - wall.a.x) / len, y: (wall.b.y - wall.a.y) / len }
+  const mid = { x: (wall.a.x + wall.b.x) / 2, y: (wall.a.y + wall.b.y) / 2 }
+  const probe = (s: number) => ({ x: mid.x - u.y * s * (t / 2 + 0.25), y: mid.y + u.x * s * (t / 2 + 0.25) })
+  const front = sideColor(ctx, probe(1))
+  const back = sideColor(ctx, probe(-1))
+  // Stirnseiten (Fensterlaibungen, Durchgänge) hell, Mauerkronen überall in Fassadenfarbe, damit sich Wandenden an Ecken nicht unterscheiden
+  const end = front === back ? front : SURFACES.wall.color
   return (
     <group position={[wall.a.x, elevation, wall.a.y]} rotation={[0, angle, 0]}>
       {pieces.map((p, i) => (
         <mesh key={i} position={[(p.from + p.to) / 2, (p.bottom + p.top) / 2, 0]} castShadow receiveShadow onClick={onClick}>
           <boxGeometry args={[p.to - p.from, p.top - p.bottom, t]} />
-          <Mat f={wallFinish} selected={sel} />
+          <WallMats front={front} back={back} end={end} top={ctx.facade} selected={sel} modern={modern} />
           {!modern && <ClayLines />}
         </mesh>
       ))}
@@ -675,11 +865,10 @@ function WallModel({ wall, openings, elevation, cut, ctx }: { wall: Wall; openin
         // Fenster mit Rollladen bleiben eingehängt, damit auch das Hochfahren bis ganz offen gleitet
         if (o.kind !== 'window' || !ctx.shutters.has(o.id) || o.sill >= top) return null
         const c = ctx.shutters.get(o.id) ?? 0
-        // Außenseite: die Seite ohne Raum; liegen auf beiden Seiten Räume, die Gegenseite der Normalen
-        const u = { x: (wall.b.x - wall.a.x) / len, y: (wall.b.y - wall.a.y) / len }
-        const mid = { x: wall.a.x + u.x * o.offset, y: wall.a.y + u.y * o.offset }
-        const probe = { x: mid.x - u.y * (t / 2 + 0.25), y: mid.y + u.x * (t / 2 + 0.25) }
-        const inner = ctx.rooms.some((r) => pointInPolygon(probe, r.polygon))
+        // Außenseite: die Seite ohne Innenraum; liegen auf beiden Seiten Innenräume, die Gegenseite der Normalen
+        const at = { x: wall.a.x + u.x * o.offset, y: wall.a.y + u.y * o.offset }
+        const probe = { x: at.x - u.y * (t / 2 + 0.25), y: at.y + u.x * (t / 2 + 0.25) }
+        const inner = ctx.rooms.some((r) => !r.outdoor && pointInPolygon(probe, r.polygon))
         const h = Math.min(o.height, top - o.sill)
         return (
           <group key={`s${o.id}`} position={[o.offset, 0, 0]}>
@@ -734,7 +923,9 @@ function Drape({ part, f, selected }: { part: Part; f: Finish; selected: boolean
 
 /** Fase an allen Kastenteilen: Kanten fangen Licht und wirken weich statt messerscharf */
 const BEVEL = 0.012
-const LAMPS = new Set(['lamp', 'pendant', 'bedside-lamp', 'desk-lamp'])
+const LAMPS = new Set(['lamp', 'pendant', 'bedside-lamp', 'desk-lamp', 'garden-lamp', 'string-lights', 'pool'])
+/** Außenleuchten werfen kein eigenes Licht (zu viele Lichtquellen kosten auf iPhone und iPad zu viel), sie leuchten nur */
+const NO_LAMP_LIGHT = new Set(['garden-lamp'])
 
 function PartMesh({ part, shape, index, selected, modern, glow }: { part: Part; shape: string; index: number; selected: boolean; modern: boolean; glow: number }) {
   const f: Finish = modern ? finishFor(shape, part.tone, index) : { color: part.tone === 'soft' || part.tone === 'light' ? CLAY.soft : part.tone === 'dark' ? CLAY.dark : CLAY.base, roughness: 1 }
@@ -742,6 +933,15 @@ function PartMesh({ part, shape, index, selected, modern, glow }: { part: Part; 
   const cast = part.tone !== 'glass' && !(shape === 'rug')
   // Vorhangschals als fallender Stoff mit Falten statt als glatte Platte
   if (shape === 'curtain' && modern && part.tone === 'soft' && part.kind === 'box') return <Drape part={part} f={f} selected={selected} />
+  // Tierbild: gezeichnetes Motiv auf der Bildfläche (vorne), Rahmen bleibt aus den Teilen
+  const art = modern && part.tone === 'accent' && isAnimalArt(shape) ? animalTexture(shape) : null
+  if (art)
+    return (
+      <mesh position={[part.x, y, part.z]} receiveShadow>
+        <boxGeometry args={[part.w, part.h, part.d]} />
+        <meshStandardMaterial map={art} color={selected ? SELECTED : '#ffffff'} roughness={0.75} />
+      </mesh>
+    )
   const min = Math.min(part.w, part.h, part.d)
   if (part.kind === 'box' && modern && min > 0.018) {
     const r = f.rounded && min > 0.04 ? Math.min(0.045, min / 3) : Math.min(BEVEL, min / 3)
@@ -775,15 +975,18 @@ function LampLight({ part, glow }: { part: Part; glow: number }) {
   return <pointLight ref={light} position={[part.x, part.y + part.h * 0.4, part.z]} intensity={0} distance={3.2} decay={2} color="#ffd29a" />
 }
 
-function FurnitureModel({ item, elevation, ctx, glow = 0 }: { item: Furniture; elevation: number; ctx: Ctx; glow?: number }) {
-  const parts = useMemo(() => furnitureParts(item.shape, item.size), [item.shape, item.size])
+function FurnitureModel({ item, elevation, ctx, glow = 0, floor }: { item: Furniture; elevation: number; ctx: Ctx; glow?: number; floor: Floor }) {
+  const Custom = CUSTOM_MODELS[item.shape]
+  const parts = useMemo(() => (Custom ? [] : furnitureParts(item.shape, item.size)), [Custom, item.shape, item.size])
   const sel = ctx.selection?.kind === 'furniture' && ctx.selection.id === item.id
   const st = item.device ? deviceState(item) : undefined
   // Bildschirm = größte dunkle Fläche des Fernsehers
   const screen = st?.kind === 'media' ? parts.filter((p) => p.tone === 'dark' && p.kind === 'box').sort((a, b) => b.w * b.h - a.w * a.h)[0] : undefined
   const gestures = useDeviceTap(item, ctx)
   // Fernseher wie ein Schalter bedienen, andere Möbel antippen wählt sie aus
-  const events = st
+  const events = ctx.shell
+    ? {}
+    : st
     ? gestures
     : {
         onClick: (e: ThreeEvent<MouseEvent>) => {
@@ -794,71 +997,100 @@ function FurnitureModel({ item, elevation, ctx, glow = 0 }: { item: Furniture; e
       }
   return (
     <group position={[item.position.x, elevation, item.position.y]} rotation={[0, (-item.rotation * Math.PI) / 180, 0]} {...events}>
+      {Custom && <Custom item={item} modern={ctx.look === 'modern'} selected={sel} glow={glow} state={st} floor={floor} />}
       {parts.map((p, i) => (
         <PartMesh key={i} part={p} shape={item.shape} index={i} selected={sel} modern={ctx.look === 'modern'} glow={glow} />
       ))}
-      {ctx.look === 'modern' && parts.filter((p) => p.tone === 'light').map((p, i) => <LampLight key={`ll${i}`} part={p} glow={glow} />)}
-      {screen && st?.kind === 'media' && <TvScreen part={screen} on={st.on} />}
+      {ctx.look === 'modern' && !ctx.shell && !NO_LAMP_LIGHT.has(item.shape) && parts.filter((p) => p.tone === 'light').map((p, i) => <LampLight key={`ll${i}`} part={p} glow={glow} />)}
+      {screen && st?.kind === 'media' && <TvScreen part={screen} on={st.on} light={!ctx.shell} />}
     </group>
   )
 }
 
 export function FloorModel({
   floor,
+  below,
   look,
   selection,
   low,
   walk,
+  shell,
   lights,
   shutters,
   ...events
 }: {
   floor: Floor
+  /** Etage darunter: ihre Treppen schneiden Löcher in diesen Boden, Wände reichen bis zu ihr hinunter */
+  below?: Floor
   look: Look3d
   selection: Selection | null
   /** Wände auf Brüstungshöhe schneiden (Puppenhaus) */
   low: boolean
   /** Rundgang: Decken und Deckenleuchten */
   walk: boolean
+  /**
+   * Im Rundgang andere Etagen als Kulisse (Blick aus dem Fenster und durch das Treppenauge):
+   * darunter ohne Decken, beide ohne Leuchten, Schalter und Bedienung
+   */
+  shell?: 'above' | 'below'
   /** Helligkeit je Raum aus den Lichtschaltern (0 bis 1) */
   lights: Map<string, number>
   shutters: Map<string, number>
 } & BuildingEvents) {
-  const ctx: Ctx = { floorId: floor.id, look, selection, rooms: floor.rooms, shutters, ...events }
+  const ctx: Ctx = { floorId: floor.id, look, selection, rooms: floor.rooms, shutters, facade: floor.facade ?? SURFACES.wall.color, shell: Boolean(shell), ...events }
   // Räume mit Lichtschalter haben eine steuerbare Leuchte; ohne Schalter brennt im Rundgang wie bisher ein Grundlicht
   const switched = new Set(floor.fixtures.flatMap((f) => (f.kind === 'switch' && f.roomId ? [f.roomId] : [])))
   const wallH = floor.walls.length ? Math.min(...floor.walls.map((w) => w.height)) : 2.5
-  // Leuchten (Steh-, Tisch-, Pendelleuchte) folgen dem Licht ihres Raums; ohne Schalter brennen sie nur im Rundgang
+  const heights = useMemo(() => new Map(floor.rooms.map((r) => [r.id, roomHeight(floor, r, wallH)])), [floor, wallH])
+  const modern = look === 'modern'
+  // Leuchten (Steh-, Tisch-, Pendelleuchte, Gartenleuchten) folgen dem Licht ihres Raums; ohne Schalter brennen sie nur im Rundgang
   const lampLevel = (f: Furniture) => {
     if (!LAMPS.has(f.shape)) return 0
     const room = floor.rooms.find((r) => pointInPolygon(f.position, r.polygon))
     if (!room) return 0
-    return switched.has(room.id) ? (lights.get(room.id) ?? 0) : walk ? 1 : 0
+    return switched.has(room.id) ? (lights.get(room.id) ?? 0) : walk && !room.outdoor ? 1 : 0
+  }
+  const drop = below ? SLAB : 0
+  const indoor = floor.rooms.filter((r) => !r.outdoor)
+  const wallT = (room: Room) => {
+    const n = room.polygon.length
+    const ts = floor.walls.filter((w) => room.polygon.some((p, i) => distToSegment({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }, p, room.polygon[(i + 1) % n]) < 0.05)).map((w) => w.thickness)
+    return ts.length ? Math.max(...ts) : 0.2
   }
   return (
     <group>
       {floor.rooms.map((r) => (
-        <RoomFloor key={r.id} room={r} elevation={floor.elevation} ctx={ctx} walk={walk} />
+        <RoomFloor key={r.id} room={r} elevation={floor.elevation} ctx={ctx} walk={walk} holes={floorHoles(floor, r, below)} />
       ))}
       {floor.walls.map((w) => (
-        <WallModel key={w.id} wall={w} openings={floor.openings.filter((o) => o.wallId === w.id)} elevation={floor.elevation} cut={low ? LOW_WALL : Infinity} ctx={ctx} />
+        <WallModel key={w.id} wall={w} openings={floor.openings.filter((o) => o.wallId === w.id)} elevation={floor.elevation} cut={low ? LOW_WALL : Infinity} ctx={ctx} drop={drop} />
       ))}
       {floor.furniture
         .filter((f) => !low || furnitureParts(f.shape, f.size).some((p) => p.y < LOW_WALL))
         .map((f) => (
-          <FurnitureModel key={f.id} item={f} elevation={floor.elevation} ctx={ctx} glow={lampLevel(f)} />
+          <FurnitureModel key={f.id} item={f} elevation={floor.elevation} ctx={ctx} glow={lampLevel(f)} floor={floor} />
         ))}
-      {walk && floor.rooms.map((r) => <Ceiling key={r.id} room={r} height={floor.elevation + wallH} />)}
-      {floor.rooms
-        .filter((r) => walk || switched.has(r.id))
-        .map((r) => (
-          <RoomLamp key={`l${r.id}`} room={r} elevation={floor.elevation} height={floor.elevation + wallH} level={switched.has(r.id) ? (lights.get(r.id) ?? 0) : 1} walk={walk} />
-        ))}
-      {floor.fixtures
-        .filter((f) => isSwitch(f) && (!low || f.mountHeight < LOW_WALL))
-        .map((f) => (
-          <SwitchModel key={f.id} fx={f} floor={floor} ctx={ctx} />
-        ))}
+      {walk &&
+        shell !== 'below' &&
+        indoor.map((r) => <Ceiling key={r.id} room={r} height={floor.elevation + (heights.get(r.id) ?? wallH)} holes={ceilingHoles(floor, r)} stars={r.ceiling === 'stars'} />)}
+      {!low &&
+        indoor
+          .filter((r) => r.roof)
+          .map((r) => (
+            <GableRoof key={`roof${r.id}`} room={r} base={floor.elevation + (heights.get(r.id) ?? wallH)} wallT={wallT(r)} color={r.roof!.color} facade={ctx.facade} modern={modern} />
+          ))}
+      {!shell &&
+        indoor
+          .filter((r) => walk || switched.has(r.id))
+          .map((r) => (
+            <RoomLamp key={`l${r.id}`} room={r} elevation={floor.elevation} height={floor.elevation + (heights.get(r.id) ?? wallH)} level={switched.has(r.id) ? (lights.get(r.id) ?? 0) : 1} walk={walk} />
+          ))}
+      {!shell &&
+        floor.fixtures
+          .filter((f) => isSwitch(f) && (!low || f.mountHeight < LOW_WALL))
+          .map((f) => (
+            <SwitchModel key={f.id} fx={f} floor={floor} ctx={ctx} />
+          ))}
     </group>
   )
 }
