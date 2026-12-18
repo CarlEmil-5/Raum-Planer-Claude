@@ -1,6 +1,6 @@
 import { isStairs, isSunken, stairRisers } from './catalog'
 import { pointInPolygon } from './geometry'
-import type { Floor, Furniture, Home, Room, Vec2 } from './model'
+import type { Floor, Furniture, Home, Room, Vec2, Wall } from './model'
 
 /**
  * Bauteile, die durch Böden und Decken gehen: Treppen (Loch in der Decke darunter und im Boden darüber)
@@ -136,4 +136,57 @@ export function stairInReach(home: Home, floor: Floor, pos: Vec2, reach = 1.3): 
   return stairSpots(home, floor)
     .filter((s) => Math.hypot(s.stand.x - pos.x, s.stand.y - pos.y) <= reach)
     .sort((a, b) => Math.hypot(a.stand.x - pos.x, a.stand.y - pos.y) - Math.hypot(b.stand.x - pos.x, b.stand.y - pos.y))[0]
+}
+
+/**
+ * Wie weit jedes Wandende zur Eckbildung über seinen Endpunkt hinaus verlängert wird ([Anfang, Ende], in m).
+ * - Ecke (zwei Wände treffen sich im Winkel) oder freies Ende: halbe Wandstärke, damit die Außenecke geschlossen ist.
+ * - Stoß (T, die Wand trifft auf eine durchgehende Wand): knapp bis vor deren Mitte der Gegenseite, damit die
+ *   Stirnseite verdeckt in der anderen Wand liegt und nicht in deren Oberfläche flackert.
+ * - Gerade Fortsetzung einer anderen Wand: nur 3 mm, damit zwischen beiden Stücken kein haarfeiner Spalt bleibt,
+ *   durch den man ins Wandinnere sieht (eine längere Überlappung würde mit anderer Raumfarbe flackern).
+ */
+/** Überlappung gerade fortgesetzter Wandstücke in m */
+export const WALL_SEAM = 0.003
+
+export function wallEndExtensions(walls: Wall[]): Map<string, [number, number]> {
+  const dir = (w: Wall) => {
+    const l = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1
+    return { x: (w.b.x - w.a.x) / l, y: (w.b.y - w.a.y) / l }
+  }
+  const near = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01
+  const parallel = (a: Wall, b: Wall) => Math.abs(dir(a).x * dir(b).y - dir(a).y * dir(b).x) < 0.02
+  const onSegment = (p: Vec2, w: Wall) => {
+    const u = dir(w)
+    const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)
+    const t = (p.x - w.a.x) * u.x + (p.y - w.a.y) * u.y
+    const off = Math.abs((p.x - w.a.x) * u.y - (p.y - w.a.y) * u.x)
+    return off < 0.01 && t > 0.01 && t < len - 0.01
+  }
+  const extension = (w: Wall, p: Vec2): number => {
+    const touching = walls.filter((o) => o.id !== w.id && (near(o.a, p) || near(o.b, p)))
+    if (touching.some((o) => parallel(o, w))) return WALL_SEAM
+    // Durchgehende Wand: p liegt mitten auf ihr, oder zwei gerade fortgesetzte Stücke treffen sich in p
+    const through = walls.filter((o) => o.id !== w.id && !parallel(o, w) && onSegment(p, o))
+    for (const o of touching) if (touching.some((x) => x !== o && parallel(x, o))) through.push(o)
+    if (through.length) return Math.max(0, Math.min(w.thickness / 2, Math.min(...through.map((o) => o.thickness)) / 2 - 0.004))
+    return w.thickness / 2
+  }
+  return new Map(walls.map((w) => [w.id, [extension(w, w.a), extension(w, w.b)]]))
+}
+
+/**
+ * Stößt das Wandende an eine andere Wand ([Anfang, Ende])? Dann liegt seine Stirnseite verdeckt in oder genau auf
+ * der anderen Wand und wird nicht gezeichnet (sonst blitzt sie an der Kante als feine Linie durch).
+ */
+export function wallEndJoined(walls: Wall[]): Map<string, [boolean, boolean]> {
+  const near = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01
+  const onSegment = (p: Vec2, w: Wall) => {
+    const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1
+    const u = { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len }
+    const t = (p.x - w.a.x) * u.x + (p.y - w.a.y) * u.y
+    return Math.abs((p.x - w.a.x) * u.y - (p.y - w.a.y) * u.x) < 0.01 && t > -0.01 && t < len + 0.01
+  }
+  const joined = (w: Wall, p: Vec2) => walls.some((o) => o.id !== w.id && (near(o.a, p) || near(o.b, p) || onSegment(p, o)))
+  return new Map(walls.map((w) => [w.id, [joined(w, w.a), joined(w, w.b)]]))
 }

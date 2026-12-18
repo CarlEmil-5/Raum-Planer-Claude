@@ -269,7 +269,9 @@ const DRAW: Record<AnimalArt, (g: G) => void> = {
 const cache = new Map<string, THREE.CanvasTexture>()
 
 /** Zeichnet das Tierbild einmal und hält es vor */
-export function animalTexture(kind: string): THREE.CanvasTexture | null {
+/** Motiv zu einem Tier („fox“) oder zur Möbelform („art-fox“) */
+export function animalTexture(shapeOrKind: string): THREE.CanvasTexture | null {
+  const kind = shapeOrKind.replace(/^art-/, '')
   const draw = DRAW[kind as AnimalArt]
   if (!draw) return null
   let t = cache.get(kind)
