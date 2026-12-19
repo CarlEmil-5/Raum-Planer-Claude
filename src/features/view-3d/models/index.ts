@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { Bird, BirdFlock, Butterflies, Cat, Dog, DogBed, Hedgehog, Rabbit, Squirrel } from './Animals'
 import { Popcorn, Projector } from './Cinema'
+import { Alpaca, Chameleon, Donkey, HayBale, Llama, Penguins, RailFence, Shelter, Trough, Zesel } from './Farm'
 import { BirdBath, Birdhouse, Parasol, StringLights } from './Garden'
 import { Bush, Conifer, FlowerBed, Flowers, Hedge, Lawn, PottedTree, Tree } from './Plants'
 import { SpiralStairs, StraightStairs } from './Stairs'
@@ -16,6 +17,17 @@ export const CUSTOM_MODELS: Record<string, ComponentType<ModelProps>> = {
   'spiral-stairs': SpiralStairs,
   pool: Pool,
   pond: Pond,
+  'koi-pond': Pond,
+  llama: Llama,
+  alpaca: Alpaca,
+  donkey: Donkey,
+  zesel: Zesel,
+  penguins: Penguins,
+  chameleon: Chameleon,
+  'rail-fence': RailFence,
+  shelter: Shelter,
+  'hay-bale': HayBale,
+  trough: Trough,
   'flower-bed': FlowerBed,
   flowers: Flowers,
   tree: Tree,

@@ -55,6 +55,8 @@ export interface BuildingEvents {
   onDeviceOptions?: (floorId: string, id: string) => void
   /** Hauszentrale öffnen (Hauspanel antippen) */
   onHub?: () => void
+  /** Hund angetippt (nur im Rundgang): Hundemenü öffnen */
+  onPet?: (id: string) => void
 }
 
 interface Ctx extends BuildingEvents {
@@ -1046,6 +1048,14 @@ function FurnitureModel({ item, elevation, ctx, glow = 0, floor }: { item: Furni
   // Fernseher wie ein Schalter bedienen, andere Möbel antippen wählt sie aus
   const events = ctx.shell
     ? {}
+    : item.shape === 'dog' && ctx.onPet
+    ? {
+        onClick: (e: ThreeEvent<MouseEvent>) => {
+          if (!isClick(e)) return
+          e.stopPropagation()
+          ctx.onPet?.(item.id)
+        },
+      }
     : st
     ? gestures
     : {

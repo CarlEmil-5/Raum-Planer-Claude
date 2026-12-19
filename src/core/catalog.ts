@@ -51,7 +51,7 @@ export const isAnimalArt = (shape: string): boolean => shape.startsWith('art-')
 /** Treppen: führen von dieser Etage zur nächsthöheren (Höhe = Geschosshöhe) */
 export const isStairs = (shape: string): boolean => shape === 'stairs' || shape === 'spiral-stairs'
 /** In den Boden eingelassen (Pool, Teich): Boden und Gelände bekommen dort ein Loch */
-export const isSunken = (shape: string): boolean => shape === 'pool' || shape === 'pond'
+export const isSunken = (shape: string): boolean => shape === 'pool' || shape === 'pond' || shape === 'koi-pond'
 
 export const CATALOG: CatalogItem[] = [
   { id: 'sofa-3', name: 'Sofa, 3-Sitzer', category: 'Wohnen', shape: 'sofa', size: { w: 2.1, d: 0.92, h: 0.82 } },
@@ -148,6 +148,17 @@ export const CATALOG: CatalogItem[] = [
   { id: 'bird', name: 'Vogel (sitzend)', category: 'Tiere', shape: 'bird', size: { w: 0.12, d: 0.2, h: 0.16 } },
   { id: 'bird-flock', name: 'Vogelschwarm (fliegend)', category: 'Tiere', shape: 'bird-flock', size: { w: 8.0, d: 8.0, h: 9.0 } },
   { id: 'butterflies', name: 'Schmetterlinge', category: 'Tiere', shape: 'butterflies', size: { w: 2.0, d: 2.0, h: 1.5 } },
+  { id: 'llama', name: 'Lama', category: 'Tiere', shape: 'llama', size: { w: 0.5, d: 1.3, h: 1.85 } },
+  { id: 'alpaca', name: 'Alpaka', category: 'Tiere', shape: 'alpaca', size: { w: 0.5, d: 1.05, h: 1.45 } },
+  { id: 'donkey', name: 'Esel', category: 'Tiere', shape: 'donkey', size: { w: 0.5, d: 1.35, h: 1.45 } },
+  { id: 'zesel', name: 'Zesel (Zebra und Esel)', category: 'Tiere', shape: 'zesel', size: { w: 0.5, d: 1.4, h: 1.5 } },
+  { id: 'penguins', name: 'Pinguine auf der Eisscholle', category: 'Tiere', shape: 'penguins', size: { w: 1.6, d: 1.1, h: 0.75 } },
+  { id: 'chameleon', name: 'Chamäleon auf dem Ast', category: 'Tiere', shape: 'chameleon', size: { w: 0.7, d: 0.4, h: 1.0 } },
+  { id: 'koi-pond', name: 'Fischteich mit Kois', category: 'Garten', shape: 'koi-pond', size: { w: 5.0, d: 3.4, h: 0.8 } },
+  { id: 'rail-fence', name: 'Koppelzaun', category: 'Garten', shape: 'rail-fence', size: { w: 3.0, d: 0.1, h: 1.1 } },
+  { id: 'shelter', name: 'Unterstand für Tiere', category: 'Garten', shape: 'shelter', size: { w: 3.2, d: 2.2, h: 2.5 } },
+  { id: 'hay-bale', name: 'Heuballen', category: 'Garten', shape: 'hay-bale', size: { w: 0.9, d: 0.5, h: 0.45 } },
+  { id: 'trough', name: 'Wassertrog', category: 'Garten', shape: 'trough', size: { w: 1.3, d: 0.5, h: 0.5 } },
 
   ...ANIMAL_ART.map((a) => ({ id: `art-${a.id}`, name: `Tierbild ${a.name}`, category: 'Bilder' as const, shape: `art-${a.id}`, size: { w: 0.7, d: 0.04, h: 1.75 } })),
 
@@ -352,6 +363,7 @@ function rawParts(shape: string, size: { w: number; d: number; h: number }): Par
     case 'pool':
       return [P('box', 0, 0, 0, w, d, 0.04, 'soft'), P('box', 0, 0, 0.04, w - 0.5, d - 0.5, 0.005, 'glass')]
     case 'pond':
+    case 'koi-pond':
       return [P('cyl', 0, 0, 0, w, d, 0.04, 'base'), P('cyl', 0, 0, 0.04, w - 0.4, d - 0.4, 0.005, 'glass')]
     case 'flower-bed': {
       const border = Math.min(0.25, h * 0.45)
@@ -422,6 +434,29 @@ function rawParts(shape: string, size: { w: number; d: number; h: number }): Par
     case 'hedgehog':
     case 'squirrel':
       return [P('ball', 0, 0, 0, w, d, h, 'base')]
+    case 'llama':
+    case 'alpaca':
+    case 'donkey':
+    case 'zesel':
+      // Körper auf vier Beinen, Kopf vorne oben
+      return [P('ball', 0, -d * 0.05, h * 0.42, w, d * 0.8, h * 0.32, 'base'), P('ball', 0, d * 0.38, h * 0.72, w * 0.5, d * 0.22, h * 0.28, 'base')]
+    case 'penguins':
+      return [P('cyl', 0, 0, 0, w, d, 0.12, 'light'), P('ball', 0, 0, 0.12, w * 0.6, d * 0.5, h - 0.12, 'dark')]
+    case 'chameleon':
+      return [P('cyl', 0, 0, 0, 0.3, 0.3, h * 0.55, 'dark'), P('ball', 0, 0, h * 0.6, w * 0.5, d * 0.6, h * 0.3, 'accent')]
+    case 'rail-fence':
+      return [
+        P('box', -w / 2 + 0.05, 0, 0, 0.1, d, h, 'dark'),
+        P('box', w / 2 - 0.05, 0, 0, 0.1, d, h, 'dark'),
+        P('box', 0, 0, h * 0.3, w, d * 0.6, 0.1, 'base'),
+        P('box', 0, 0, h * 0.75, w, d * 0.6, 0.1, 'base'),
+      ]
+    case 'shelter':
+      return [P('box', 0, -d / 2 + 0.05, 0, w, 0.1, h - 0.3, 'base'), P('box', 0, 0, h - 0.3, w, d, 0.3, 'accent')]
+    case 'hay-bale':
+      return [P('box', 0, 0, 0, w, d, h, 'accent')]
+    case 'trough':
+      return [P('box', 0, 0, 0, w, d, h, 'dark'), P('box', 0, 0, h - 0.02, w - 0.1, d - 0.1, 0.005, 'glass')]
     case 'bird':
       return [P('ball', 0, 0, h - 0.16, w, d, 0.16, 'accent')]
     case 'bird-flock':
