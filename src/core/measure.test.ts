@@ -35,8 +35,8 @@ describe('Druckplan', () => {
     expect(svg).toContain('Schlafzimmer')
     // Diele kommt dazu, Terrasse, Pooldeck und Garten zählen nicht
     expect(svg).toContain('Wohnfläche 99,00 m²')
-    // Mit Garten und Pool ist das Grundstück 30 × 18 m groß: Maßstab 1:125
-    expect(scale).toBe(125)
+    // Mit Garten, Pool, Teichgarten und Tierweide ist das Grundstück 30 × 26 m groß: Maßstab 1:200
+    expect(scale).toBe(200)
     expect(svg).not.toContain('NaN')
   })
 

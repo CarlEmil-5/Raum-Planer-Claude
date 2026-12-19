@@ -123,8 +123,8 @@ describe('Beispielwohnung', () => {
     const home = createSampleHome()
     expect(() => Home.parse(home)).not.toThrow()
     const f = home.floors[0]
-    // Sieben Innenräume, Terrasse, Pooldeck und Garten; darüber Obergeschoss und Dachterrasse
-    expect(f.rooms).toHaveLength(10)
+    // Sieben Innenräume, Terrasse, Pooldeck, Garten, Teichgarten und Tierweide; darüber Obergeschoss und Dachterrasse
+    expect(f.rooms).toHaveLength(12)
     expect(home.floors.map((x) => x.name)).toEqual(['Erdgeschoss', 'Obergeschoss', 'Dachterrasse'])
     expect(f.openings.length).toBeGreaterThanOrEqual(12)
     expect(f.furniture.length).toBeGreaterThan(20)

@@ -6,20 +6,22 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { bounds, labelPoint } from '../../core/geometry'
 import type { Floor, Home, Room, Vec2 } from '../../core/model'
-import { keepWalkable, panelInReach, panelSpots, roomAt, solidSegments, spawnPoint, type PanelSpot, type Segment } from '../../core/walk'
+import { findRoute, keepWalkable, viewSpot, panelInReach, panelSpots, roomAt, solidSegments, spawnPoint, type PanelSpot, type Segment } from '../../core/walk'
 import { isStairs } from '../../core/catalog'
-import { floorBelow, stairInReach, stairOutline, sunkenOutlines, type StairSpot } from '../../core/structures'
+import { floorBelow, stairOutline, sunkenOutlines } from '../../core/structures'
+import { endIsHere, pathAt, walkLinks, type WalkLink } from '../../core/climb'
 import { useStore } from '../../app/store'
-import { deviceState, useDeviceVersion } from '../../app/devices'
+import { control, deviceState, useDeviceVersion } from '../../app/devices'
 import { roomLighting, shutterClosure } from '../../core/devices'
 import { atHour, daylightAt, formatHour, STANDARD_DAYLIGHT, type Daylight } from '../../core/daylight'
 import { exportAr } from './ar'
 import { FloorModel } from './Building'
 import { SURFACES } from './materials'
-import { EYE, WalkControls, type Pose } from './WalkControls'
+import { EYE, WalkControls, type FloorChange, type Pose } from './WalkControls'
 import { Icon } from '../../app/icons'
 import { WalkInput } from './walkInput'
 import { LabelLayer } from './labelLayer'
+import { DogMenu } from './DogMenu'
 
 /**
  * 3D-Ansicht mit zwei Modi:
@@ -340,10 +342,10 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   )
   const currentLights = devices.get(current.id)?.lights ?? new Map<string, number>()
   // Ankunft über eine Treppe: dort weiterlaufen statt an der Tür des Raums
-  const [arrival, setArrival] = useState<{ floorId: string; pos: Vec2; heading: number } | null>(null)
+  const [arrival, setArrival] = useState<FloorChange | null>(null)
   // Startpunkt nur beim Betreten berechnen, nicht bei jeder Änderung im Raum
   const start = useMemo(
-    () => (walkRoom ? (arrival && arrival.floorId === current.id ? { pos: arrival.pos, heading: arrival.heading } : spawnPoint(walkRoom, current)) : null),
+    () => (walkRoom ? (arrival && arrival.floorId === current.id ? { pos: arrival.pos, heading: arrival.heading, pitch: arrival.pitch } : spawnPoint(walkRoom, current)) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [walkRoomId, current.id],
   )
@@ -371,16 +373,97 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   // Hauspanels: im Rundgang hingehen und dort die Hauszentrale öffnen
   const panels = useMemo(() => panelSpots(current), [current])
   const nearPanel = walking && pose ? panelInReach(current, pose.pos) : undefined
-  const nearStairs = walking && pose && !nearPanel ? stairInReach(home, current, pose.pos) : undefined
-  const takeStairs = (s: StairSpot) => {
-    const to = home.floors.find((f) => f.id === s.toFloorId)
-    const room = to && roomAt(to, s.arrive)
-    if (!to || !room) return
+  // Treppen und Poolstufen, die man von hier aus gehen kann
+  const { links, basins } = useMemo(() => walkLinks(home, current), [home, current])
+  // Pool mit geschlossener Abdeckung kann man nicht betreten
+  const blocked = useMemo(
+    () =>
+      new Set(
+        links
+          .filter((l) => {
+            if (l.kind !== 'pool') return false
+            const pool = current.furniture.find((f) => f.id === l.itemId)
+            const st = pool && deviceState(pool)
+            return st?.kind === 'cover' && (st.target ?? st.position) < 95
+          })
+          .map((l) => l.id),
+      ),
+    // deviceVersion ändert sich mit jedem Schalten
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [links, current, deviceVersion],
+  )
+  // Nächster Weg in Reichweite: Einstieg, der dort liegt, wo man gerade steht (Etage oder Becken)
+  const nearWay = useMemo(() => {
+    if (!walking || !pose || nearPanel || pose.mode === 'path') return undefined
+    const basinId = pose.mode === 'basin' ? (pose.basinId ?? null) : null
+    let best: { link: WalkLink; fromEnd: boolean; entry: Vec2; d: number } | undefined
+    for (const link of links)
+      for (const fromEnd of [false, true]) {
+        if (!endIsHere(fromEnd ? link.end : link.start, current.id, basinId)) continue
+        const entry = pathAt(link, fromEnd ? link.length : 0).pos
+        const d = Math.hypot(entry.x - pose.pos.x, entry.y - pose.pos.y)
+        // Im Becken überall, sonst im selben Raum bis 3,5 m: man läuft dann selbst zum Einstieg
+        const near = basinId ? true : d <= 3.5 && roomAt(current, entry)?.id === roomAt(current, pose.pos)?.id
+        if (near && (!best || d < best.d)) best = { link, fromEnd, entry, d }
+      }
+    return best
+  }, [walking, pose, nearPanel, links, current])
+  // Hund in der Nähe (selber Raum, bis 3 m): Knopf fürs Hundemenü
+  const [dogMenu, setDogMenu] = useState<string | null>(null)
+  const nearDog = useMemo(() => {
+    if (!walking || !pose || pose.mode !== 'floor') return undefined
+    const here = roomAt(current, pose.pos)?.id
+    let best: { id: string; d: number } | undefined
+    for (const f of current.furniture) {
+      if (f.shape !== 'dog') continue
+      const d = Math.hypot(f.position.x - pose.pos.x, f.position.y - pose.pos.y)
+      if (d <= 3 && roomAt(current, f.position)?.id === here && (!best || d < best.d)) best = { id: f.id, d }
+    }
+    return best?.id
+  }, [walking, pose, current])
+  const openDog = (id: string) => {
+    const dog = current.furniture.find((f) => f.id === id)
+    if (dog && pose) {
+      // Vor den Hund stellen (er schaut in Drehrichtung nach +y) und zu ihm hinunterschauen
+      const r = (dog.rotation * Math.PI) / 180
+      const spot = viewSpot(current, segments, dog.position, { x: -Math.sin(r), y: Math.cos(r) }) ?? pose.pos
+      const face = { heading: Math.atan2(dog.position.x - spot.x, dog.position.y - spot.y), pitch: -0.55 }
+      const route = findRoute(current, segments, pose.pos, spot)
+      if (Math.hypot(spot.x - pose.pos.x, spot.y - pose.pos.y) > 0.3) input.walkRoute(route ?? [spot], face)
+      else input.lookAt(face)
+    }
+    setDogMenu(id)
+  }
+  const wayLabel = (w: NonNullable<typeof nearWay>) => {
+    if (w.link.kind === 'pool') {
+      if (blocked.has(w.link.id)) return { title: 'Poolabdeckung öffnen', sub: 'Der Pool ist zugedeckt', aria: 'Poolabdeckung öffnen' }
+      return w.fromEnd ? { title: 'Aus dem Pool steigen', sub: 'Über die Stufen', aria: 'Über die Stufen aus dem Pool steigen' } : { title: 'In den Pool steigen', sub: 'Über die Stufen', aria: 'Über die Stufen in den Pool steigen' }
+    }
+    const end = w.fromEnd ? w.link.start : w.link.end
+    const to = end.kind === 'floor' ? home.floors.find((f) => f.id === end.floorId) : undefined
+    return w.fromEnd ? { title: 'Treppe runter', sub: to?.name ?? '', aria: 'Treppe hinuntergehen' } : { title: 'Treppe hoch', sub: to?.name ?? '', aria: 'Treppe hinaufgehen' }
+  }
+  const takeWay = (w: NonNullable<typeof nearWay>) => {
+    if (blocked.has(w.link.id)) {
+      const pool = current.furniture.find((f) => f.id === w.link.itemId)
+      if (pool) control(pool, { type: 'open' })
+      return
+    }
+    // Um Treppe oder Becken herum zum Einstieg laufen, dann von selbst gehen
+    const from = pose?.pos
+    const route = from && pose?.mode !== 'basin' ? findRoute(current, segments, from, w.entry) : undefined
+    input.climbVia(w.link.id, w.fromEnd, route ?? [w.entry])
+  }
+  // Oben oder unten an der Treppe angekommen: auf der anderen Etage ohne Überblendung weitergehen
+  const changeFloor = (to: FloorChange) => {
+    const target = home.floors.find((f) => f.id === to.floorId)
+    const room = target && roomAt(target, to.pos)
+    if (!target || !room) return
     input.reset()
-    setPose(null)
     setFlyIn(false)
-    setArrival({ floorId: to.id, pos: s.arrive, heading: s.arriveHeading })
-    setFloor(to.id)
+    setFlying(false)
+    setArrival(to)
+    setFloor(target.id)
     enterRoom(room.id)
   }
   const openHub = () => setHubOpen(true)
@@ -469,10 +552,13 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
             onSelect={select}
             onDeviceOptions={openDeviceSheet}
             onHub={openHub}
+            onPet={walking ? openDog : undefined}
             onRoom={(room, point) => {
               if (walking) {
                 // Im Rundgang: zum angetippten Punkt laufen
-                input.walkTo({ x: point.x, y: point.z })
+                const to = { x: point.x, y: point.z }
+                const route = pose && pose.mode === 'floor' && f.id === current.id ? findRoute(current, segments, pose.pos, to) : undefined
+                input.walkRoute(route ?? [to])
               } else {
                 if (f.id !== current.id) setFloor(f.id)
                 goto(room)
@@ -482,7 +568,22 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
         ))}
         </group>
         {walking && start ? (
-          <WalkControls key={`${current.id}|${walkRoomId}`} start={start} segments={segments} elevation={current.elevation} input={input} flyIn={flyIn} onLanded={() => setFlying(false)} onPose={setPose} area={area} />
+          <WalkControls
+            key={`${current.id}|${walkRoomId}`}
+            start={start}
+            segments={segments}
+            elevation={current.elevation}
+            input={input}
+            flyIn={flyIn}
+            onLanded={() => setFlying(false)}
+            onPose={setPose}
+            area={area}
+            floorId={current.id}
+            links={links}
+            basins={basins}
+            blocked={blocked}
+            onFloor={changeFloor}
+          />
         ) : (
           <>
             <OrbitControls makeDefault enableDamping dampingFactor={0.12} maxPolarAngle={Math.PI / 2 - 0.08} minDistance={1.5} maxDistance={120} />
@@ -594,16 +695,26 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
               </span>
             </button>
           )}
-          {nearStairs && (
-            <button type="button" className="panel-prompt" onClick={() => takeStairs(nearStairs)} aria-label={nearStairs.up ? 'Treppe hinaufgehen' : 'Treppe hinuntergehen'}>
-              <Icon name="stairs" size={20} />
+          {nearWay && (
+            <button type="button" className="panel-prompt" onClick={() => takeWay(nearWay)} aria-label={wayLabel(nearWay).aria}>
+              <Icon name={nearWay.link.kind === 'pool' ? 'blind' : 'stairs'} size={20} />
               <span>
-                {nearStairs.up ? 'Treppe hoch' : 'Treppe runter'}
-                <small>{home.floors.find((f) => f.id === nearStairs.toFloorId)?.name}</small>
+                {wayLabel(nearWay).title}
+                <small>{wayLabel(nearWay).sub}</small>
               </span>
             </button>
           )}
-          {!nearPanel && !nearStairs && <p className="tip">{coarse ? 'Ziehen schaut umher, Joystick läuft, Boden antippen geht dorthin.' : 'Ziehen schaut umher. Laufen mit W A S D oder Pfeiltasten, Boden anklicken geht dorthin.'}</p>}
+          {nearDog && !dogMenu && (
+            <button type="button" className={`panel-prompt${nearWay || nearPanel ? ' second' : ''}`} onClick={() => openDog(nearDog)} aria-label="Hundemenü öffnen: dem Hund Befehle geben">
+              <span className="paw" aria-hidden="true">🐾</span>
+              <span>
+                Mit dem Hund spielen
+                <small>Sitz, Platz, Drehung, Streicheln</small>
+              </span>
+            </button>
+          )}
+          {dogMenu && current.furniture.some((f) => f.id === dogMenu) && <DogMenu id={dogMenu} onClose={() => setDogMenu(null)} />}
+          {!nearPanel && !nearWay && !nearDog && !dogMenu && pose?.mode !== 'path' && <p className="tip">{coarse ? 'Ziehen schaut umher, Joystick läuft, Boden antippen geht dorthin.' : 'Ziehen schaut umher. Laufen mit W A S D oder Pfeiltasten, Boden anklicken geht dorthin.'}</p>}
         </>
       )}
       {!walking && <p className="tip">{arNote || 'Raum antippen, um hineinzugehen. Ziehen dreht, zwei Finger zoomen.'}</p>}

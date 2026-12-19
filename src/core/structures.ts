@@ -39,7 +39,7 @@ export function stairOutline(f: Furniture): Vec2[] {
 
 /** Umriss des Lochs, das ein Becken im Boden braucht (innen, ohne Randsteine) */
 export function sunkenOutline(f: Furniture): Vec2[] {
-  if (f.shape === 'pond') return ellipse(f, f.size.w / 2 - POND_RIM, f.size.d / 2 - POND_RIM)
+  if (f.shape === 'pond' || f.shape === 'koi-pond') return ellipse(f, f.size.w / 2 - POND_RIM, f.size.d / 2 - POND_RIM, 40)
   return rect(f, f.size.w / 2 - POOL_RIM, f.size.d / 2 - POOL_RIM)
 }
 
