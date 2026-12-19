@@ -39,8 +39,11 @@ export function sceneSteps(home: Home, id: SceneId): SceneStep[] {
   const steps: SceneStep[] = []
   for (const floor of hubFloors(home))
     for (const room of floor.rooms) {
-      const hasTv = room.devices.some((d) => d.kind === 'media')
+      // Der PC-Bildschirm ist kein Fernseher: beim Filmabend bleibt er, wie er ist
+      const pc = (d: (typeof room.devices)[number]) => 'shape' in d.item && d.item.shape === 'monitor'
+      const hasTv = room.devices.some((d) => d.kind === 'media' && !pc(d))
       for (const d of room.devices) {
+        if (id === 'movie' && pc(d)) continue
         const a = sceneAction(id, d.kind, hasTv)
         if (a) steps.push({ item: d.item, action: a })
       }

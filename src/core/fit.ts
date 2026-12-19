@@ -1,4 +1,4 @@
-import { footprint } from './catalog'
+import { footprint, isAnimalArt } from './catalog'
 import { dist } from './geometry'
 import type { Floor, Furniture, Opening, Vec2, Wall } from './model'
 
@@ -39,16 +39,23 @@ export const FIT_RULES = {
 type Layer = 'floor' | 'wall' | 'top' | 'ceiling' | 'rug'
 
 /** An der Wand hängend, auf anderen Möbeln stehend oder von der Decke hängend */
-const WALL = new Set(['tv-wall', 'art', 'mirror', 'curtain', 'wall-cabinet'])
-const TOP = new Set(['table-plant', 'monitor', 'desk-lamp', 'bedside-lamp'])
-const CEILING = new Set(['pendant'])
+const WALL = new Set(['tv-wall', 'art', 'mirror', 'curtain', 'wall-cabinet', 'cinema-screen', 'acoustic-panel'])
+/** Auf etwas liegend oder sitzend: Hund im Hundebett, Vogel auf Zaun oder Brüstung */
+const TOP = new Set(['table-plant', 'monitor', 'desk-lamp', 'bedside-lamp', 'dog', 'bird'])
+/**
+ * Über dem Boden: Deckenleuchte, Beamer, fliegende Tiere, Lichterkette, Schirm und Baumkronen
+ * (unter Krone und Schirm darf etwas stehen, der dünne Stamm zählt nicht als Hindernis)
+ */
+const CEILING = new Set(['pendant', 'projector', 'bird-flock', 'butterflies', 'string-lights', 'parasol', 'tree', 'apple-tree', 'cherry-tree'])
+/** Flach am Boden wie ein Teppich: Rasenstück, Trittsteine, Blumenwiese */
+const FLAT = new Set(['rug', 'lawn', 'path', 'flowers'])
 /** Braucht Platz davor zum Öffnen oder Benutzen */
 const FRONT = new Set(['wardrobe', 'shelf', 'counter', 'stove', 'kitchen-sink', 'tall', 'sideboard'])
 const TABLES = new Set(['table', 'desk', 'round-table'])
 
 export function layerOf(shape: string): Layer {
-  if (shape === 'rug') return 'rug'
-  if (WALL.has(shape)) return 'wall'
+  if (FLAT.has(shape)) return 'rug'
+  if (WALL.has(shape) || isAnimalArt(shape)) return 'wall'
   if (TOP.has(shape)) return 'top'
   if (CEILING.has(shape)) return 'ceiling'
   return 'floor'

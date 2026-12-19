@@ -1,12 +1,14 @@
 import { Environment, Lightformer, OrbitControls, PerformanceMonitor, Sky } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Bloom, EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
+import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { bounds, centroid } from '../../core/geometry'
-import type { Floor, Home, Room } from '../../core/model'
-import { panelInReach, panelSpots, roomAt, solidSegments, spawnPoint, type PanelSpot } from '../../core/walk'
+import { bounds, labelPoint } from '../../core/geometry'
+import type { Floor, Home, Room, Vec2 } from '../../core/model'
+import { keepWalkable, panelInReach, panelSpots, roomAt, solidSegments, spawnPoint, type PanelSpot, type Segment } from '../../core/walk'
+import { isStairs } from '../../core/catalog'
+import { floorBelow, stairInReach, stairOutline, sunkenOutlines, type StairSpot } from '../../core/structures'
 import { useStore } from '../../app/store'
 import { deviceState, useDeviceVersion } from '../../app/devices'
 import { roomLighting, shutterClosure } from '../../core/devices'
@@ -64,25 +66,34 @@ function CameraRig({ target, radius }: { target: THREE.Vector3; radius: number }
   return null
 }
 
-function Lights({ center, radius, modern, walking, day }: { center: THREE.Vector3; radius: number; modern: boolean; walking: boolean; day: Daylight }) {
+/**
+ * Sonne und Himmelslicht. Der Schattenbereich der Sonne umfasst immer das ganze Grundstück (alle Etagen, Garten,
+ * Pool), damit auch im Rundgang Bäume, Schirme und das Obergeschoss Schatten werfen. sharp = feinere Schattenkarte
+ * auf Geräten mit Maus (Laptop), auf Touch-Geräten reicht die kleinere.
+ */
+function Lights({ center, radius, modern, walking, day, sharp, outside }: { center: THREE.Vector3; radius: number; modern: boolean; walking: boolean; day: Daylight; sharp: boolean; outside: boolean }) {
   // Sonne nach dem Sonnenstand der gewählten Uhrzeit; darunter bleibt sie knapp über dem Horizont, ist dann aber aus
   const dist = radius * 1.4 + 10
   const up = Math.max(day.dir.y, 0.08)
   const sun: [number, number, number] = [center.x + day.dir.x * dist, center.y + up * dist, center.z + day.dir.z * dist]
-  const r = radius * 0.9 + 2
+  const r = radius * 0.75 + 3
   const sunColor = new THREE.Color(modern ? '#fff6ea' : '#ffffff').lerp(new THREE.Color('#ffa25e'), day.warm * 0.6)
   const sky = day.sky
   return (
     <>
       {/* Innen fehlt der Himmel über einem, daher drinnen mehr Grundhelligkeit (wie Licht, das von Wänden zurückgeworfen wird) */}
-      <hemisphereLight args={[modern ? '#fdfbf7' : '#fffaf3', modern ? '#d6ccbb' : '#b9ad9c', (modern ? (walking ? 1.1 : 0.85) : 1.15) * sky]} />
+      {/* Draußen (Übersicht, Garten, Dachterrasse) weniger Himmels-Grundlicht und dafür mehr Sonne: so werden Schatten
+          von Haus, Bäumen und Möbeln deutlich sichtbar, ohne dass das Bild dunkler wird */}
+      <hemisphereLight args={[modern ? '#fdfbf7' : '#fffaf3', modern ? '#d6ccbb' : '#b9ad9c', (modern ? (walking && !outside ? 1.1 : 0.62) : 1.15) * sky]} />
       {(!modern || walking) && <ambientLight intensity={(walking ? 0.3 : 0.25) * Math.max(sky, 0.35)} color={sky < 0.4 ? '#aab8d6' : '#fbf8f3'} />}
       <directionalLight
         castShadow={day.sun > 0.01}
         position={sun}
-        intensity={(modern ? (walking ? 3 : 2.4) : 1.5) * day.sun}
+        intensity={(modern ? (outside ? 3.2 : 3) : 1.5) * day.sun}
         color={sunColor}
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={sharp ? [4096, 4096] : [2048, 2048]}
+        // Weiche Schattenränder (PCF mit Radius): Sonne wirft keine harten Kanten
+        shadow-radius={modern ? 2.5 : 1.5}
         shadow-bias={-0.0003}
         shadow-normalBias={0.025}
         shadow-camera-left={-r}
@@ -105,8 +116,26 @@ function EnvironmentLevel({ level }: { level: number }) {
   return null
 }
 
+/** Runde Bodenfläche mit Aussparungen (Pool, Teich), damit man ins Becken hineinsieht */
+function GroundDisc({ x, z, r, y, holes, color, segments = 64 }: { x: number; z: number; r: number; y: number; holes: Vec2[][]; color: string; segments?: number }) {
+  const key = JSON.stringify(holes)
+  const geo = useMemo(() => {
+    const shape = new THREE.Shape()
+    shape.absarc(x, -z, r, 0, Math.PI * 2, false)
+    for (const h of holes) shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, -p.y))))
+    return new THREE.ShapeGeometry(shape, segments)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [x, z, r, key, segments])
+  useEffect(() => () => geo.dispose(), [geo])
+  return (
+    <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]} receiveShadow>
+      <meshStandardMaterial color={color} roughness={1} />
+    </mesh>
+  )
+}
+
 /** Garten vor den Fenstern im Rundgang: Rasen, Hecke und ein paar Bäume, fest verteilt um das Haus */
-function Garden({ center, radius, elevation, night }: { center: THREE.Vector3; radius: number; elevation: number; night: boolean }) {
+function Garden({ center, radius, elevation, night, holes, yard }: { center: THREE.Vector3; radius: number; elevation: number; night: boolean; holes: Vec2[][]; yard: boolean }) {
   const trees = useMemo(() => {
     const list: { x: number; z: number; s: number }[] = []
     for (let i = 0; i < 14; i++) {
@@ -120,15 +149,9 @@ function Garden({ center, radius, elevation, night }: { center: THREE.Vector3; r
   const leaf = night ? '#22301f' : '#4f7a3d'
   return (
     <group position={[0, elevation, 0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[center.x, -0.09, center.z]} receiveShadow>
-        <circleGeometry args={[radius * 4 + 40, 48]} />
-        <meshStandardMaterial color={grass} roughness={1} />
-      </mesh>
-      {/* Terrasse aus hellem Stein direkt am Haus, damit die Wände nicht im Rasen stehen */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[center.x, -0.085, center.z]} receiveShadow>
-        <circleGeometry args={[radius + 1.2, 48]} />
-        <meshStandardMaterial color={night ? '#5d5a55' : '#cfc8bb'} roughness={0.95} />
-      </mesh>
+      <GroundDisc x={center.x} z={center.z} r={radius * 4 + 40} y={-0.09} holes={holes} color={grass} segments={48} />
+      {/* Terrasse aus hellem Stein direkt am Haus, damit die Wände nicht im Rasen stehen (nur ohne eigenen Außenbereich) */}
+      {!yard && <GroundDisc x={center.x} z={center.z} r={radius + 1.2} y={-0.085} holes={holes} color={night ? '#5d5a55' : '#cfc8bb'} segments={48} />}
       {trees.map((t, i) => (
         <group key={i} position={[t.x, 0, t.z]} scale={t.s}>
           <mesh position={[0, 0.9, 0]} castShadow>
@@ -292,8 +315,23 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   const current = home.floors.find((f) => f.id === floorId) ?? home.floors[0]
   const walkRoom = walkRoomId ? current.rooms.find((r) => r.id === walkRoomId) : undefined
   const walking = Boolean(walkRoom)
-  const floors = walking || scope === 'floor' ? [current] : home.floors
-  const segments = useMemo(() => solidSegments(current), [current])
+  // Im Rundgang sind die anderen Etagen Kulisse (Blick aus dem Fenster, Garten, durch das Treppenauge)
+  const floors = walking ? home.floors : scope === 'floor' ? [current] : home.floors
+  const ground = useMemo(() => [...home.floors].sort((a, b) => a.level - b.level)[0], [home.floors])
+  const groundHoles = useMemo(() => sunkenOutlines(ground), [ground])
+  const yard = ground.rooms.some((r) => r.outdoor)
+  // Hindernisse im Rundgang: Wände, Becken, Treppen und Treppenöffnungen (von unten kommende Treppen)
+  const segments = useMemo(() => {
+    const segs: Segment[] = [...solidSegments(current)]
+    const ring = (poly: Vec2[]) => poly.forEach((a, i) => segs.push({ a, b: poly[(i + 1) % poly.length], r: 0.05 }))
+    sunkenOutlines(current).forEach(ring)
+    current.furniture.filter((f) => isStairs(f.shape)).forEach((f) => ring(stairOutline(f)))
+    floorBelow(home, current)
+      ?.furniture.filter((f) => isStairs(f.shape))
+      .forEach((f) => ring(stairOutline(f)))
+    return segs
+  }, [current, home])
+  const area = useMemo(() => (before: Vec2, after: Vec2) => keepWalkable(current, before, after), [current])
   const devices = useMemo(
     () => new Map(floors.map((f) => [f.id, { lights: roomLighting(f, deviceState), shutters: shutterClosure(f, deviceState) }])),
     // deviceVersion ändert sich mit jedem Schalten
@@ -301,9 +339,14 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
     [floors, deviceVersion],
   )
   const currentLights = devices.get(current.id)?.lights ?? new Map<string, number>()
+  // Ankunft über eine Treppe: dort weiterlaufen statt an der Tür des Raums
+  const [arrival, setArrival] = useState<{ floorId: string; pos: Vec2; heading: number } | null>(null)
   // Startpunkt nur beim Betreten berechnen, nicht bei jeder Änderung im Raum
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const start = useMemo(() => (walkRoom ? spawnPoint(walkRoom, current) : null), [walkRoomId, current.id])
+  const start = useMemo(
+    () => (walkRoom ? (arrival && arrival.floorId === current.id ? { pos: arrival.pos, heading: arrival.heading } : spawnPoint(walkRoom, current)) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [walkRoomId, current.id],
+  )
   const [pose, setPose] = useState<Pose | null>(null)
   const [input] = useState(() => new WalkInput())
   const [labelLayer] = useState(() => new LabelLayer())
@@ -313,17 +356,33 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
   useEffect(() => {
     labelLayer.setItems(
       labelRooms.map((r) => {
-        const c = centroid(r.polygon)
+        const c = labelPoint(r.polygon)
         return { id: r.id, x: c.x, y: current.elevation + 0.1, z: c.y }
       }),
     )
   }, [labelLayer, labelRooms, current.elevation])
   // Aus der Übersicht fliegt die Kamera hinein, von Raum zu Raum wird kurz überblendet
   const [flyIn, setFlyIn] = useState(true)
+  // Während des Hineinflugs bleiben höhere Etagen verborgen, sonst fliegt die Kamera sichtbar durch Dach und Decken
+  const [flying, setFlying] = useState(true)
   const here = pose && walking ? roomAt(current, pose.pos) : walkRoom
+  // Draußen: Übersicht von oben oder im Rundgang in einem Außenraum (Garten, Terrasse, Dachgarten)
+  const outside = !walking || Boolean(here?.outdoor)
   // Hauspanels: im Rundgang hingehen und dort die Hauszentrale öffnen
   const panels = useMemo(() => panelSpots(current), [current])
   const nearPanel = walking && pose ? panelInReach(current, pose.pos) : undefined
+  const nearStairs = walking && pose && !nearPanel ? stairInReach(home, current, pose.pos) : undefined
+  const takeStairs = (s: StairSpot) => {
+    const to = home.floors.find((f) => f.id === s.toFloorId)
+    const room = to && roomAt(to, s.arrive)
+    if (!to || !room) return
+    input.reset()
+    setPose(null)
+    setFlyIn(false)
+    setArrival({ floorId: to.id, pos: s.arrive, heading: s.arriveHeading })
+    setFloor(to.id)
+    enterRoom(room.id)
+  }
   const openHub = () => setHubOpen(true)
   const gotoPanel = (p: PanelSpot) => {
     const face = { heading: p.heading, pitch: Math.atan2(p.mountHeight - EYE, 0.75) }
@@ -346,13 +405,18 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
 
   const frameKey = `${scope}|${current.id}|${home.floors.length}`
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const view = useMemo(() => frame(floors, scope === 'house'), [frameKey])
+  const view = useMemo(() => frame(walking ? [current] : floors, !walking && scope === 'house'), [frameKey, walking])
+  // Ganzes Grundstück (alle Etagen) für den Garten im Rundgang
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const site = useMemo(() => frame(home.floors, false), [home.floors.length, ground])
   const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
 
   const goto = (r: Room) => {
     input.reset()
     setPose(null)
+    setArrival(null)
     setFlyIn(!walking)
+    setFlying(!walking)
     enterRoom(r.id)
   }
 
@@ -375,25 +439,31 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
         />
         <color attach="background" args={[new THREE.Color(modern ? '#ebe7e0' : '#dcd6cc').lerp(new THREE.Color('#1b2130'), 1 - day.sky).getStyle()]} />
         {walking && modern && day.sky > 0.35 && <Sky distance={4500} sunPosition={[day.dir.x, Math.max(day.dir.y, 0.02), day.dir.z]} turbidity={6} rayleigh={1.2 + day.warm * 1.5} mieCoefficient={0.004} />}
-        <Lights center={view.target} radius={view.radius} modern={modern} walking={walking} day={day} />
+        <Lights center={site.target} radius={site.radius} modern={modern} walking={walking} day={day} sharp={!coarse} outside={outside} />
         {modern && <StudioEnvironment />}
-        <EnvironmentLevel level={0.12 + 0.88 * day.sky} />
-        {walking && modern && <Garden center={view.target} radius={view.radius} elevation={current.elevation} night={day.sky < 0.35} />}
+        <EnvironmentLevel level={(0.12 + 0.88 * day.sky) * (outside ? 0.6 : 1)} />
+        {walking && modern && <Garden center={site.target} radius={site.radius} elevation={ground.elevation} night={day.sky < 0.35} holes={groundHoles} yard={yard} />}
         {!walking && (
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[view.target.x, Math.min(...floors.map((f) => f.elevation)) - 0.081, view.target.z]} receiveShadow>
-            <circleGeometry args={[view.radius * 3 + 20, 64]} />
-            <meshStandardMaterial color={new THREE.Color(modern ? SURFACES.ground.color : '#dcd6cc').lerp(new THREE.Color('#252a35'), 1 - day.sky).getStyle()} roughness={1} />
-          </mesh>
+          <GroundDisc
+            x={view.target.x}
+            z={view.target.z}
+            r={view.radius * 3 + 20}
+            y={Math.min(...floors.map((f) => f.elevation)) - 0.081}
+            holes={floors.some((f) => f.id === ground.id) ? groundHoles : []}
+            color={new THREE.Color(modern ? SURFACES.ground.color : '#dcd6cc').lerp(new THREE.Color('#252a35'), 1 - day.sky).getStyle()}
+          />
         )}
         <group ref={building}>
-        {floors.map((f) => (
+        {floors.filter((f) => !(walking && flying && f.level > current.level)).map((f) => (
           <FloorModel
             key={f.id}
             floor={f}
+            below={floorBelow(home, f)}
             look={look}
             selection={selection}
             low={!walking && low && (scope !== 'house' || f.id === current.id)}
             walk={walking}
+            shell={walking && f.id !== current.id ? (f.level > current.level ? 'above' : 'below') : undefined}
             lights={devices.get(f.id)!.lights}
             shutters={devices.get(f.id)!.shutters}
             onSelect={select}
@@ -412,7 +482,7 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
         ))}
         </group>
         {walking && start ? (
-          <WalkControls key={walkRoomId} start={start} segments={segments} elevation={current.elevation} input={input} flyIn={flyIn} onPose={setPose} />
+          <WalkControls key={`${current.id}|${walkRoomId}`} start={start} segments={segments} elevation={current.elevation} input={input} flyIn={flyIn} onLanded={() => setFlying(false)} onPose={setPose} area={area} />
         ) : (
           <>
             <OrbitControls makeDefault enableDamping dampingFactor={0.12} maxPolarAngle={Math.PI / 2 - 0.08} minDistance={1.5} maxDistance={120} />
@@ -423,8 +493,11 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
         {modern && (
           <EffectComposer multisampling={4}>
             <N8AO aoRadius={walking ? 0.45 : 0.9} intensity={walking ? 1.3 : 3} distanceFalloff={1} halfRes={coarse} quality={coarse ? 'performance' : 'medium'} />
-            <Bloom luminanceThreshold={0.92} intensity={0.35} mipmapBlur />
+            {/* Leuchtende Lampenschirme und Fernsehbild strahlen weich nach */}
+            <Bloom luminanceThreshold={1.15} luminanceSmoothing={0.25} intensity={0.45} mipmapBlur />
             <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+            {/* Leicht abgedunkelte Ränder lenken den Blick in die Mitte */}
+            <Vignette offset={0.4} darkness={0.28} />
           </EffectComposer>
         )}
       </Canvas>
@@ -521,7 +594,16 @@ export default function View3D({ home, floorId }: { home: Home; floorId: string 
               </span>
             </button>
           )}
-          {!nearPanel && <p className="tip">{coarse ? 'Ziehen schaut umher, Joystick läuft, Boden antippen geht dorthin.' : 'Ziehen schaut umher. Laufen mit W A S D oder Pfeiltasten, Boden anklicken geht dorthin.'}</p>}
+          {nearStairs && (
+            <button type="button" className="panel-prompt" onClick={() => takeStairs(nearStairs)} aria-label={nearStairs.up ? 'Treppe hinaufgehen' : 'Treppe hinuntergehen'}>
+              <Icon name="stairs" size={20} />
+              <span>
+                {nearStairs.up ? 'Treppe hoch' : 'Treppe runter'}
+                <small>{home.floors.find((f) => f.id === nearStairs.toFloorId)?.name}</small>
+              </span>
+            </button>
+          )}
+          {!nearPanel && !nearStairs && <p className="tip">{coarse ? 'Ziehen schaut umher, Joystick läuft, Boden antippen geht dorthin.' : 'Ziehen schaut umher. Laufen mit W A S D oder Pfeiltasten, Boden anklicken geht dorthin.'}</p>}
         </>
       )}
       {!walking && <p className="tip">{arNote || 'Raum antippen, um hineinzugehen. Ziehen dreht, zwei Finger zoomen.'}</p>}

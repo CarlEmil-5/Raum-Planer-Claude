@@ -135,9 +135,13 @@ describe('Szenen', () => {
   it('Filmabend dimmt nur beim Fernseher, schaltet ihn ein und macht sonst das Licht aus', () => {
     const home = createSampleHome()
     const steps = sceneSteps(home, 'movie')
-    const rooms = hubFloors(home)[0].rooms
-    const living = rooms.find((r) => r.devices.some((d) => d.kind === 'media'))!
-    const inLiving = new Set(living.devices.map((d) => d.item.id))
+    // Räume mit Fernseher oder Leinwand: Wohnzimmer und Kino
+    const rooms = hubFloors(home).flatMap((f) => f.rooms)
+    // (der PC-Bildschirm im Arbeitszimmer zählt nicht als Fernseher und wird nicht eingeschaltet)
+    const withTv = rooms.filter((r) => r.devices.some((d) => d.kind === 'media' && !('shape' in d.item && d.item.shape === 'monitor')))
+    expect(steps.some((s) => 'shape' in s.item && s.item.shape === 'monitor')).toBe(false)
+    expect(withTv.map((r) => r.name)).toEqual(['Wohnen & Essen', 'Kino'])
+    const inLiving = new Set(withTv.flatMap((r) => r.devices.map((d) => d.item.id)))
     expect(steps.find((s) => 'kind' in s.item === false)?.action).toEqual({ type: 'turn_on' })
     for (const s of steps) {
       if (!('kind' in s.item) || s.item.kind !== 'switch') continue
@@ -159,7 +163,7 @@ describe('Szenen', () => {
   it('Guten Morgen öffnet alle Rollläden und stellt die Heizung auf 21 °C', () => {
     const steps = sceneSteps(createSampleHome(), 'morning')
     const covers = steps.filter((s) => s.action.type === 'open')
-    expect(covers.length).toBe(7)
+    expect(covers.length).toBe(12)
     expect(steps.filter((s) => s.action.type === 'set_temperature').every((s) => s.action.type === 'set_temperature' && s.action.value === 21)).toBe(true)
   })
 })

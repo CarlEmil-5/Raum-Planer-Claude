@@ -33,8 +33,10 @@ describe('Druckplan', () => {
     expect(svg.startsWith('<svg')).toBe(true)
     expect(svg).toContain('Beispiel &amp; Co &lt;1&gt;')
     expect(svg).toContain('Schlafzimmer')
-    expect(svg).toContain('Wohnfläche 75,00 m²')
-    expect(scale).toBe(50)
+    // Diele kommt dazu, Terrasse, Pooldeck und Garten zählen nicht
+    expect(svg).toContain('Wohnfläche 99,00 m²')
+    // Mit Garten und Pool ist das Grundstück 30 × 18 m groß: Maßstab 1:125
+    expect(scale).toBe(125)
     expect(svg).not.toContain('NaN')
   })
 

@@ -1,4 +1,4 @@
-import { DEFAULTS, createFloor, newId, type Automation, type Fixture, type Floor, type Furniture, type Home, type Opening, type Underlay, type Vec2, type Wall } from './model'
+import { DEFAULTS, createFloor, newId, type Automation, type Fixture, type Floor, type Furniture, type Home, type Opening, type Room, type Underlay, type Vec2, type Wall } from './model'
 import { dist, samePoint, setLength } from './geometry'
 
 /**
@@ -96,6 +96,23 @@ export const renameRoom = (floorId: string, roomId: string, name: string): Comma
   run: (h) =>
     updateFloor(h, floorId, (f) => ({ ...f, rooms: f.rooms.map((r) => (r.id === roomId ? { ...r, name } : r)) })),
 })
+
+/** Gestaltung eines Raums ändern (Wandfarbe, Boden, Außenbereich, Dach, Decke); undefined entfernt eine Angabe */
+export const updateRoom = (floorId: string, roomId: string, patch: Partial<Omit<Room, 'id'>>): Command => ({
+  label: 'Raum ändern',
+  run: (h) =>
+    updateFloor(h, floorId, (f) => (f.rooms.some((r) => r.id === roomId) ? { ...f, rooms: f.rooms.map((r) => (r.id === roomId ? stripUndefined({ ...r, ...patch }) : r)) } : f)),
+})
+
+/** Etage ändern (Name, Fassadenfarbe) */
+export const updateFloorProps = (floorId: string, patch: Partial<Pick<Floor, 'name' | 'facade'>>): Command => ({
+  label: 'Etage ändern',
+  run: (h) => updateFloor(h, floorId, (f) => stripUndefined({ ...f, ...patch })),
+})
+
+function stripUndefined<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
+}
 
 export const deleteElement = (floorId: string, kind: ElementKind, id: string): Command => ({
   label: 'Element löschen',

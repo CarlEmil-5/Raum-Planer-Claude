@@ -8,7 +8,8 @@ import { Icon } from './icons'
 import { FixturePanel } from '../features/devices/FixturePanel'
 import { SwitchList } from '../features/devices/SwitchList'
 import { TvPanel } from '../features/devices/TvPanel'
-import { isTvShape } from '../core/devices'
+import { deviceShapeKind } from '../core/devices'
+import { FacadeStyle, RoomStyle } from '../features/room-style/RoomStyle'
 import { useStore } from './store'
 
 export function Inspector({ floor }: { floor: Floor }) {
@@ -17,7 +18,7 @@ export function Inspector({ floor }: { floor: Floor }) {
   const deleteSelection = useStore((s) => s.deleteSelection)
 
   if (!selection) {
-    const area = floor.rooms.reduce((s, r) => s + polygonArea(r.polygon), 0)
+    const area = floor.rooms.filter((r) => !r.outdoor).reduce((s, r) => s + polygonArea(r.polygon), 0)
     return (
       <section className="inspector">
         <h2>{floor.name}</h2>
@@ -36,6 +37,7 @@ export function Inspector({ floor }: { floor: Floor }) {
           <dd>{formatArea(area)}</dd>
         </dl>
         <p className="hint">Tippe eine Wand, einen Raum, eine Tür, ein Möbel oder einen Schalter an, um Maße und Namen zu ändern.</p>
+        <FacadeStyle floor={floor} />
         <FitPanel floor={floor} />
         <SwitchList floor={floor} />
         <UnderlayPanel floor={floor} />
@@ -75,6 +77,7 @@ export function Inspector({ floor }: { floor: Floor }) {
           <dt>Ecken</dt>
           <dd>{r.polygon.length}</dd>
         </dl>
+        <RoomStyle floor={floor} room={r} />
         <button type="button" className="danger" onClick={deleteSelection}>
           <Icon name="trash" size={18} /> Raum löschen
         </button>
@@ -122,7 +125,7 @@ export function Inspector({ floor }: { floor: Floor }) {
     const rot = (d: number) => set({ rotation: (((f.rotation + d) % 360) + 360) % 360 })
     return (
       <section className="inspector">
-        {isTvShape(f.shape) && <TvPanel floor={floor} item={f} />}
+        {deviceShapeKind(f.shape) && <TvPanel floor={floor} item={f} />}
         <FitPanel floor={floor} furnitureId={f.id} />
         <label className="field">
           <span>Name</span>

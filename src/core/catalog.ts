@@ -10,7 +10,7 @@ import { coplanarClashes } from './zfight'
 export type Tone = 'base' | 'soft' | 'dark' | 'accent' | 'glass' | 'light'
 export interface Part {
   /** Form des Körpers */
-  kind: 'box' | 'cyl' | 'ball'
+  kind: 'box' | 'cyl' | 'ball' | 'shade'
   /** Mittelpunkt in der Draufsicht relativ zur Möbelmitte */
   x: number
   z: number
@@ -30,8 +30,28 @@ export interface CatalogItem {
   size: { w: number; d: number; h: number }
 }
 
-export const CATEGORIES = ['Wohnen', 'Schlafen', 'Essen', 'Arbeiten', 'Küche', 'Bad', 'Sonstiges'] as const
+export const CATEGORIES = ['Wohnen', 'Schlafen', 'Essen', 'Arbeiten', 'Küche', 'Bad', 'Kino', 'Treppen', 'Garten', 'Tiere', 'Bilder', 'Sonstiges'] as const
 export type Category = (typeof CATEGORIES)[number]
+
+/** Tierbilder: gezeichnete Motive (die 3D-Ansicht malt sie, siehe artTextures.ts) */
+export const ANIMAL_ART = [
+  { id: 'fox', name: 'Fuchs' },
+  { id: 'owl', name: 'Eule' },
+  { id: 'elephant', name: 'Elefant' },
+  { id: 'giraffe', name: 'Giraffe' },
+  { id: 'whale', name: 'Wal' },
+  { id: 'penguin', name: 'Pinguin' },
+  { id: 'lion', name: 'Löwe' },
+  { id: 'parrot', name: 'Papagei' },
+  { id: 'cat', name: 'Katze' },
+] as const
+export type AnimalArt = (typeof ANIMAL_ART)[number]['id']
+export const isAnimalArt = (shape: string): boolean => shape.startsWith('art-')
+
+/** Treppen: führen von dieser Etage zur nächsthöheren (Höhe = Geschosshöhe) */
+export const isStairs = (shape: string): boolean => shape === 'stairs' || shape === 'spiral-stairs'
+/** In den Boden eingelassen (Pool, Teich): Boden und Gelände bekommen dort ein Loch */
+export const isSunken = (shape: string): boolean => shape === 'pool' || shape === 'pond'
 
 export const CATALOG: CatalogItem[] = [
   { id: 'sofa-3', name: 'Sofa, 3-Sitzer', category: 'Wohnen', shape: 'sofa', size: { w: 2.1, d: 0.92, h: 0.82 } },
@@ -83,6 +103,55 @@ export const CATALOG: CatalogItem[] = [
   { id: 'washer', name: 'Waschmaschine', category: 'Bad', shape: 'box', size: { w: 0.6, d: 0.6, h: 0.85 } },
   { id: 'mirror', name: 'Spiegel', category: 'Bad', shape: 'mirror', size: { w: 0.6, d: 0.03, h: 1.85 } },
 
+  { id: 'cinema-screen', name: 'Leinwand', category: 'Kino', shape: 'cinema-screen', size: { w: 3.2, d: 0.08, h: 2.45 } },
+  { id: 'projector', name: 'Beamer (an der Decke)', category: 'Kino', shape: 'projector', size: { w: 0.45, d: 0.4, h: 2.75 } },
+  { id: 'cinema-seats', name: 'Kinosessel-Reihe', category: 'Kino', shape: 'cinema-seat', size: { w: 3.0, d: 0.95, h: 1.05 } },
+  { id: 'cinema-seats-raised', name: 'Kinosessel auf Podest', category: 'Kino', shape: 'cinema-seat', size: { w: 3.0, d: 1.1, h: 1.35 } },
+  { id: 'popcorn', name: 'Popcornmaschine', category: 'Kino', shape: 'popcorn', size: { w: 0.5, d: 0.45, h: 1.5 } },
+  { id: 'acoustic-panel', name: 'Akustikpaneel', category: 'Kino', shape: 'acoustic-panel', size: { w: 1.0, d: 0.05, h: 2.1 } },
+
+  { id: 'stairs', name: 'Treppe, gerade (blau)', category: 'Treppen', shape: 'stairs', size: { w: 1.0, d: 3.64, h: 2.75 } },
+  { id: 'spiral-stairs', name: 'Wendeltreppe (blau)', category: 'Treppen', shape: 'spiral-stairs', size: { w: 1.7, d: 1.7, h: 2.75 } },
+  { id: 'railing', name: 'Geländer', category: 'Treppen', shape: 'railing', size: { w: 2.0, d: 0.05, h: 1.0 } },
+
+  { id: 'pool', name: 'Pool mit Abdeckung', category: 'Garten', shape: 'pool', size: { w: 7.0, d: 3.6, h: 1.4 } },
+  { id: 'pond', name: 'Teich mit Enten', category: 'Garten', shape: 'pond', size: { w: 3.2, d: 2.2, h: 0.4 } },
+  { id: 'flower-bed', name: 'Blumenbeet', category: 'Garten', shape: 'flower-bed', size: { w: 2.0, d: 0.8, h: 0.6 } },
+  { id: 'flowers', name: 'Blumenwiese', category: 'Garten', shape: 'flowers', size: { w: 2.0, d: 1.5, h: 0.45 } },
+  { id: 'tree', name: 'Laubbaum', category: 'Garten', shape: 'tree', size: { w: 3.2, d: 3.2, h: 5.0 } },
+  { id: 'apple-tree', name: 'Apfelbaum', category: 'Garten', shape: 'apple-tree', size: { w: 2.8, d: 2.8, h: 3.8 } },
+  { id: 'cherry-tree', name: 'Kirschblütenbaum', category: 'Garten', shape: 'cherry-tree', size: { w: 3.0, d: 3.0, h: 4.0 } },
+  { id: 'conifer', name: 'Tanne', category: 'Garten', shape: 'conifer', size: { w: 1.8, d: 1.8, h: 4.5 } },
+  { id: 'bush', name: 'Blühender Busch', category: 'Garten', shape: 'bush', size: { w: 1.2, d: 1.2, h: 1.0 } },
+  { id: 'hedge', name: 'Hecke', category: 'Garten', shape: 'hedge', size: { w: 4.0, d: 0.6, h: 1.3 } },
+  { id: 'fence', name: 'Gartenzaun', category: 'Garten', shape: 'fence', size: { w: 3.0, d: 0.06, h: 1.0 } },
+  { id: 'path', name: 'Trittsteine', category: 'Garten', shape: 'path', size: { w: 0.8, d: 4.0, h: 0.03 } },
+  { id: 'lawn', name: 'Rasenfläche', category: 'Garten', shape: 'lawn', size: { w: 3.0, d: 2.0, h: 0.05 } },
+  { id: 'potted-tree', name: 'Bäumchen im Kübel', category: 'Garten', shape: 'potted-tree', size: { w: 0.7, d: 0.7, h: 1.9 } },
+  { id: 'garden-lamp', name: 'Gartenleuchte', category: 'Garten', shape: 'garden-lamp', size: { w: 0.18, d: 0.18, h: 0.75 } },
+  { id: 'string-lights', name: 'Lichterkette', category: 'Garten', shape: 'string-lights', size: { w: 5.0, d: 0.06, h: 2.4 } },
+  { id: 'parasol', name: 'Sonnenschirm', category: 'Garten', shape: 'parasol', size: { w: 2.6, d: 2.6, h: 2.4 } },
+  { id: 'sun-lounger', name: 'Sonnenliege', category: 'Garten', shape: 'sun-lounger', size: { w: 0.7, d: 2.0, h: 0.85 } },
+  { id: 'outdoor-sofa', name: 'Lounge-Sofa (draußen)', category: 'Garten', shape: 'outdoor-sofa', size: { w: 2.2, d: 0.85, h: 0.75 } },
+  { id: 'garden-table', name: 'Gartentisch', category: 'Garten', shape: 'garden-table', size: { w: 1.6, d: 0.9, h: 0.74 } },
+  { id: 'garden-chair', name: 'Gartenstuhl', category: 'Garten', shape: 'garden-chair', size: { w: 0.5, d: 0.55, h: 0.88 } },
+  { id: 'bbq', name: 'Grill', category: 'Garten', shape: 'bbq', size: { w: 0.9, d: 0.6, h: 1.1 } },
+  { id: 'birdhouse', name: 'Vogelhaus', category: 'Garten', shape: 'birdhouse', size: { w: 0.45, d: 0.45, h: 1.8 } },
+  { id: 'bird-bath', name: 'Vogeltränke', category: 'Garten', shape: 'bird-bath', size: { w: 0.6, d: 0.6, h: 0.8 } },
+
+  { id: 'dog', name: 'Hund', category: 'Tiere', shape: 'dog', size: { w: 0.5, d: 0.85, h: 0.5 } },
+  { id: 'dog-bed', name: 'Hundebett', category: 'Tiere', shape: 'dog-bed', size: { w: 1.0, d: 0.8, h: 0.22 } },
+  { id: 'cat', name: 'Katze', category: 'Tiere', shape: 'cat', size: { w: 0.25, d: 0.45, h: 0.38 } },
+  { id: 'rabbit', name: 'Hase', category: 'Tiere', shape: 'rabbit', size: { w: 0.22, d: 0.38, h: 0.32 } },
+  { id: 'hedgehog', name: 'Igel', category: 'Tiere', shape: 'hedgehog', size: { w: 0.2, d: 0.3, h: 0.16 } },
+  { id: 'squirrel', name: 'Eichhörnchen', category: 'Tiere', shape: 'squirrel', size: { w: 0.16, d: 0.36, h: 0.3 } },
+  { id: 'bird', name: 'Vogel (sitzend)', category: 'Tiere', shape: 'bird', size: { w: 0.12, d: 0.2, h: 0.16 } },
+  { id: 'bird-flock', name: 'Vogelschwarm (fliegend)', category: 'Tiere', shape: 'bird-flock', size: { w: 8.0, d: 8.0, h: 9.0 } },
+  { id: 'butterflies', name: 'Schmetterlinge', category: 'Tiere', shape: 'butterflies', size: { w: 2.0, d: 2.0, h: 1.5 } },
+
+  ...ANIMAL_ART.map((a) => ({ id: `art-${a.id}`, name: `Tierbild ${a.name}`, category: 'Bilder' as const, shape: `art-${a.id}`, size: { w: 0.7, d: 0.04, h: 1.75 } })),
+
+  { id: 'beanbag', name: 'Sitzsack', category: 'Wohnen', shape: 'beanbag', size: { w: 0.8, d: 0.8, h: 0.7 } },
   { id: 'plant', name: 'Pflanze', category: 'Sonstiges', shape: 'plant', size: { w: 0.5, d: 0.5, h: 1.2 } },
   { id: 'coat-rack', name: 'Garderobenschrank', category: 'Sonstiges', shape: 'wardrobe', size: { w: 1.0, d: 0.38, h: 1.95 } },
   { id: 'box', name: 'Quader (frei)', category: 'Sonstiges', shape: 'box', size: { w: 0.5, d: 0.5, h: 0.5 } },
@@ -196,7 +265,7 @@ function rawParts(shape: string, size: { w: number; d: number; h: number }): Par
     case 'rug':
       return [P('box', 0, 0, 0, w, d, Math.max(0.005, h), 'soft')]
     case 'lamp':
-      return [P('cyl', 0, 0, 0, w * 0.8, d * 0.8, 0.03, 'dark'), P('cyl', 0, 0, 0.03, 0.03, 0.03, h - 0.35, 'dark'), P('cyl', 0, 0, h - 0.35, w, d, 0.35, 'light')]
+      return [P('cyl', 0, 0, 0, w * 0.8, d * 0.8, 0.03, 'dark'), P('cyl', 0, 0, 0.03, 0.03, 0.03, h - 0.35, 'dark'), P('shade', 0, 0, h - 0.35, w, d, 0.35, 'light')]
     case 'counter':
       return [P('box', 0, -0.02, 0.1, w, d - 0.04, h - 0.14), P('box', 0, -0.06, 0, w, d - 0.12, 0.1, 'dark'), P('box', 0, 0, h - 0.04, w, d, 0.04, 'soft')]
     case 'stove':
@@ -249,23 +318,171 @@ function rawParts(shape: string, size: { w: number; d: number; h: number }): Par
       return [P('box', 0, 0, h - ah, w, d, ah, 'dark'), P('box', 0, d / 2 - 0.005, h - ah + 0.04, w - 0.08, 0.01, ah - 0.08, 'accent')]
     }
     case 'pendant':
-      return [P('cyl', 0, 0, h - 0.75, 0.01, 0.01, 0.75, 'dark'), P('cyl', 0, 0, h - 1.0, w, d, 0.25, 'light')]
+      return [P('cyl', 0, 0, h - 0.75, 0.01, 0.01, 0.75, 'dark'), P('shade', 0, 0, h - 1.0, w, d, 0.25, 'light')]
     case 'table-plant':
       return [P('cyl', 0, 0, h - 0.42, w * 0.6, d * 0.6, 0.14, 'base'), P('ball', 0, 0, h - 0.28, w, d, 0.28, 'accent')]
     case 'bedside-lamp':
-      return [P('cyl', 0, 0, h - 0.42, 0.12, 0.12, 0.22, 'base'), P('cyl', 0, 0, h - 0.2, w, d, 0.2, 'light')]
+      return [P('cyl', 0, 0, h - 0.42, 0.12, 0.12, 0.22, 'base'), P('shade', 0, 0, h - 0.2, w, d, 0.2, 'light')]
     case 'monitor':
       return [P('box', 0, 0, h - 0.45, 0.22, 0.16, 0.01, 'dark'), P('box', 0, -0.05, h - 0.45, 0.04, 0.03, 0.12, 'dark'), P('box', 0, -0.02, h - 0.36, w, 0.03, 0.36, 'dark')]
     case 'desk-lamp':
-      return [P('cyl', 0, 0, h - 0.45, 0.15, 0.15, 0.02, 'dark'), P('cyl', 0, 0, h - 0.43, 0.015, 0.015, 0.33, 'dark'), P('cyl', 0, 0, h - 0.12, w * 0.7, d * 0.7, 0.12, 'light')]
+      return [P('cyl', 0, 0, h - 0.45, 0.15, 0.15, 0.02, 'dark'), P('cyl', 0, 0, h - 0.43, 0.015, 0.015, 0.33, 'dark'), P('shade', 0, 0, h - 0.12, w * 0.7, d * 0.7, 0.12, 'light')]
     case 'mirror':
       return [P('box', 0, 0, h - 0.8, w, d, 0.8, 'glass')]
+    case 'stairs': {
+      // Stufen wie in 3D: n Steigungen, die letzte führt auf die obere Etage (hinten = oben)
+      const n = stairRisers(h)
+      const g = d / (n - 1)
+      return [
+        ...Array.from({ length: n - 1 }, (_, i) => P('box', 0, d / 2 - g * (i + 0.5), ((i + 1) * h) / n - 0.05, w - 0.1, g - 0.01, 0.05, 'accent')),
+        P('box', -w / 2 + 0.025, 0, 0, 0.05, d, 0.3, 'soft'),
+        P('box', w / 2 - 0.025, 0, 0, 0.05, d, 0.3, 'soft'),
+      ]
+    }
+    case 'spiral-stairs':
+      return [P('cyl', 0, 0, 0, w, d, 0.04, 'accent'), P('cyl', 0, 0, 0.04, 0.12, 0.12, h - 0.04, 'soft')]
+    case 'railing': {
+      const posts = Math.max(2, Math.round(w / 1.0) + 1)
+      return [
+        ...Array.from({ length: posts }, (_, i) => P('box', -w / 2 + 0.025 + (i * (w - 0.05)) / (posts - 1), 0, 0, 0.04, 0.04, h - 0.05, 'dark')),
+        P('box', 0, 0, h - 0.05, w, 0.06, 0.05, 'accent'),
+        P('box', 0, 0, 0.1, w - 0.1, 0.012, h - 0.2, 'glass'),
+      ]
+    }
+    case 'pool':
+      return [P('box', 0, 0, 0, w, d, 0.04, 'soft'), P('box', 0, 0, 0.04, w - 0.5, d - 0.5, 0.005, 'glass')]
+    case 'pond':
+      return [P('cyl', 0, 0, 0, w, d, 0.04, 'base'), P('cyl', 0, 0, 0.04, w - 0.4, d - 0.4, 0.005, 'glass')]
+    case 'flower-bed': {
+      const border = Math.min(0.25, h * 0.45)
+      return [P('box', 0, 0, 0, w, d, border, 'dark'), P('box', 0, 0, border, w - 0.1, d - 0.1, h - border, 'accent')]
+    }
+    case 'flowers':
+      return [P('box', 0, 0, 0, w, d, h, 'accent')]
+    case 'tree':
+    case 'apple-tree':
+    case 'cherry-tree':
+      return [P('cyl', 0, 0, 0, Math.min(0.35, w * 0.1), Math.min(0.35, d * 0.1), h * 0.45, 'dark'), P('ball', 0, 0, h * 0.35, w, d, h * 0.65, 'soft')]
+    case 'conifer':
+      return [P('cyl', 0, 0, 0, 0.25, 0.25, h * 0.2, 'dark'), P('ball', 0, 0, h * 0.12, w, d, h * 0.88, 'soft')]
+    case 'bush':
+      return [P('ball', 0, 0, 0, w, d, h, 'soft')]
+    case 'hedge':
+      return [P('box', 0, 0, 0, w, d, h, 'soft')]
+    case 'fence': {
+      const n = Math.max(2, Math.round(w / 0.14))
+      return [
+        ...Array.from({ length: n }, (_, i) => P('box', -w / 2 + 0.04 + (i * (w - 0.08)) / (n - 1), 0, 0, 0.08, d, h, 'soft')),
+        P('box', 0, -d / 2 + 0.015, h * 0.25, w, 0.03, 0.07, 'base'),
+        P('box', 0, -d / 2 + 0.015, h * 0.7, w, 0.03, 0.07, 'base'),
+      ]
+    }
+    case 'path': {
+      const n = Math.max(2, Math.round(d / 0.65))
+      return Array.from({ length: n }, (_, i) => P('cyl', ((i % 2) - 0.5) * w * 0.15, -d / 2 + (d / n) * (i + 0.5), 0, w * 0.75, Math.min(w * 0.6, (d / n) * 0.85), h, 'soft'))
+    }
+    case 'lawn':
+      return [P('box', 0, 0, 0, w, d, h, 'soft')]
+    case 'potted-tree':
+      return [P('cyl', 0, 0, 0, w * 0.75, d * 0.75, 0.5, 'dark'), P('cyl', 0, 0, 0.5, 0.06, 0.06, h * 0.45, 'base'), P('ball', 0, 0, h * 0.5, w, d, h * 0.5, 'soft')]
+    case 'garden-lamp':
+      return [P('cyl', 0, 0, 0, w, d, h - 0.15, 'dark'), P('cyl', 0, 0, h - 0.15, w * 0.9, d * 0.9, 0.12, 'light'), P('cyl', 0, 0, h - 0.03, w * 1.1, d * 1.1, 0.03, 'dark')]
+    case 'string-lights':
+      return [P('cyl', -w / 2 + 0.03, 0, 0, 0.05, 0.05, h, 'dark'), P('cyl', w / 2 - 0.03, 0, 0, 0.05, 0.05, h, 'dark'), P('box', 0, 0, h - 0.3, w, 0.02, 0.02, 'light')]
+    case 'parasol':
+      return [P('cyl', 0, 0, 0, 0.5, 0.5, 0.06, 'dark'), P('cyl', 0, 0, 0.06, 0.04, 0.04, h - 0.4, 'base'), P('shade', 0, 0, h - 0.42, w, d, 0.42, 'accent')]
+    case 'sun-lounger':
+      return [
+        P('box', 0, 0.15, 0.08, w, d * 0.75, 0.22, 'base'),
+        P('box', 0, 0.15, 0.3, w - 0.06, d * 0.72, 0.06, 'soft'),
+        P('box', 0, -d / 2 + d * 0.13, 0.25, w - 0.06, d * 0.22, h - 0.25, 'soft'),
+      ]
+    case 'outdoor-sofa':
+      return rawParts('sofa', size)
+    case 'garden-table':
+      return rawParts('table', size)
+    case 'garden-chair':
+      return rawParts('chair', size)
+    case 'bbq':
+      return [
+        P('box', 0, 0, 0.1, w * 0.6, d, 0.65, 'dark'),
+        P('box', 0, 0, 0.75, w * 0.6, d, 0.2, 'dark'),
+        P('box', -w * 0.4, 0, 0.75, w * 0.2, d * 0.8, 0.04, 'base'),
+        P('box', w * 0.4, 0, 0.75, w * 0.2, d * 0.8, 0.04, 'base'),
+      ]
+    case 'birdhouse':
+      return [P('cyl', 0, 0, 0, 0.06, 0.06, h - 0.3, 'dark'), P('box', 0, 0, h - 0.32, w * 0.6, d * 0.6, 0.24, 'accent'), P('box', 0, 0, h - 0.1, w, d * 0.8, 0.08, 'base')]
+    case 'bird-bath':
+      return [P('cyl', 0, 0, 0, w * 0.4, d * 0.4, h - 0.1, 'soft'), P('cyl', 0, 0, h - 0.1, w, d, 0.1, 'soft')]
+    case 'dog-bed':
+      return [P('cyl', 0, 0, 0, w, d, h, 'accent'), P('cyl', 0, 0, 0.04, w * 0.72, d * 0.72, h * 0.6, 'soft')]
+    case 'dog':
+    case 'cat':
+    case 'rabbit':
+    case 'hedgehog':
+    case 'squirrel':
+      return [P('ball', 0, 0, 0, w, d, h, 'base')]
+    case 'bird':
+      return [P('ball', 0, 0, h - 0.16, w, d, 0.16, 'accent')]
+    case 'bird-flock':
+      return [P('ball', 0, 0, h - 0.4, 0.4, 0.4, 0.4, 'accent')]
+    case 'butterflies':
+      return [P('ball', 0, 0, h * 0.5, 0.2, 0.2, 0.2, 'accent')]
+    case 'cinema-screen': {
+      const sh = Math.min(h - 0.5, w * 0.5)
+      return [P('box', 0, -0.005, h - sh - 0.16, w, d - 0.01, sh + 0.16, 'base'), P('box', 0, d / 2 - 0.005, h - sh - 0.08, w - 0.16, 0.01, sh, 'dark')]
+    }
+    case 'projector':
+      return [P('cyl', 0, 0, h - 0.35, 0.05, 0.05, 0.35, 'base'), P('box', 0, 0, h - 0.5, w, d, 0.16, 'base'), P('cyl', 0, d / 2 - 0.02, h - 0.47, 0.1, 0.04, 0.1, 'dark')]
+    case 'cinema-seat': {
+      const riser = Math.max(0, h - 1.05)
+      const seats = Math.max(1, Math.round(w / 0.95))
+      const sw = w / seats
+      return [
+        ...(riser > 0 ? [P('box', 0, 0, 0, w, d, riser, 'dark')] : []),
+        ...Array.from({ length: seats }, (_, i) => {
+          const x = -w / 2 + sw * (i + 0.5)
+          return [
+            P('box', x, 0.05, riser, sw - 0.2, d - 0.2, 0.42, 'soft'),
+            P('box', x, -d / 2 + 0.11 + (riser > 0 ? 0.08 : 0), riser, sw - 0.2, 0.22, 1.02, 'soft'),
+          ]
+        }).flat(),
+        ...Array.from({ length: seats + 1 }, (_, i) => P('box', Math.max(-w / 2 + 0.08, Math.min(w / 2 - 0.08, -w / 2 + sw * i)), 0, riser, 0.16, d - 0.1, 0.62, 'base')),
+      ]
+    }
+    case 'popcorn':
+      return [
+        P('box', 0, 0, 0.12, w, d, 0.7, 'accent'),
+        P('box', 0, 0, 0.82, w - 0.04, d - 0.04, 0.5, 'glass'),
+        P('box', 0, 0, 1.32, w, d, 0.1, 'accent'),
+        P('cyl', 0, 0, 1.42, w * 0.6, d * 0.6, h - 1.42, 'soft'),
+      ]
+    case 'acoustic-panel': {
+      const ph = Math.min(1.4, h - 0.4)
+      return [P('box', 0, 0, h - ph, w, d, ph, 'soft')]
+    }
+    case 'beanbag':
+      return [P('ball', 0, 0, 0, w, d, h, 'soft')]
     case 'plant':
-      return [P('cyl', 0, 0, 0, w * 0.6, d * 0.6, Math.min(0.35, h * 0.3), 'dark'), P('ball', 0, 0, Math.min(0.35, h * 0.3), w, d, h - Math.min(0.35, h * 0.3), 'soft')]
+      {
+      // Topf und eine buschige Krone aus drei Kugeln
+      const pot = Math.min(0.35, h * 0.3)
+      const fh = h - pot
+      return [
+        P('cyl', 0, 0, 0, w * 0.6, d * 0.6, pot, 'dark'),
+        P('ball', 0, 0, pot, w * 0.85, d * 0.85, fh * 0.7, 'soft'),
+        P('ball', -w * 0.18, d * 0.1, pot + fh * 0.35, w * 0.6, d * 0.6, fh * 0.55, 'soft'),
+        P('ball', w * 0.16, -d * 0.12, pot + fh * 0.45, w * 0.55, d * 0.55, fh * 0.55, 'soft'),
+      ]
+    }
     default:
+      if (isAnimalArt(shape)) return rawParts('art', size)
       return [P('box', 0, 0, 0, w, d, h)]
   }
 }
+
+/** Steigungen einer Treppe (je etwa 18 bis 20 cm) */
+export const stairRisers = (h: number): number => Math.max(3, Math.round(h / 0.19))
 
 /** Versatz, um den eine Fläche aus der gemeinsamen Ebene rückt (2 mm, mit bloßem Auge nicht zu sehen) */
 export const COPLANAR_GAP = 0.002

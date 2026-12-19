@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Koordinaten gelten pro Etage, Ursprung oben links, y wächst nach unten (wie im 2D-Plan).
  */
 
-export const SCHEMA_VERSION = 8
+export const SCHEMA_VERSION = 9
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() })
 export type Vec2 = z.infer<typeof Vec2>
@@ -37,11 +37,28 @@ export const Opening = z.object({
 })
 export type Opening = z.infer<typeof Opening>
 
+/** Farbe als #rrggbb */
+export const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
+
+/** Bodenbelag eines Raums; ohne Angabe ergibt er sich aus dem Raumnamen (Bad und Küche Fliesen, sonst Dielen) */
+export const FloorSurface = z.enum(['wood', 'tiles', 'carpet', 'grass', 'stone', 'deck'])
+export type FloorSurface = z.infer<typeof FloorSurface>
+
 export const Room = z.object({
   id: Id,
   name: z.string(),
   /** Umriss als geschlossenes Polygon (letzter Punkt wird nicht wiederholt) */
   polygon: z.array(Vec2).min(3),
+  /** Wandfarbe innen */
+  color: HexColor.optional(),
+  /** Bodenbelag */
+  surface: FloorSurface.optional(),
+  /** Außenbereich (Garten, Terrasse): ohne Decke und Deckenleuchte */
+  outdoor: z.boolean().optional(),
+  /** Satteldach über dem Raum (First entlang der längeren Seite) in dieser Farbe */
+  roof: z.object({ color: HexColor }).optional(),
+  /** Decke mit Sternenhimmel (z. B. Heimkino) */
+  ceiling: z.enum(['plain', 'stars']).optional(),
 })
 export type Room = z.infer<typeof Room>
 
@@ -143,6 +160,8 @@ export const Floor = z.object({
   furniture: z.array(Furniture),
   fixtures: z.array(Fixture),
   underlay: Underlay.optional(),
+  /** Fassadenfarbe: Außenseiten der Wände dieser Etage */
+  facade: HexColor.optional(),
 })
 export type Floor = z.infer<typeof Floor>
 

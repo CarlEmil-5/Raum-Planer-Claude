@@ -1,5 +1,5 @@
 import { furnitureParts, type Tone } from './catalog'
-import { bounds, centroid, dist, formatArea, formatLength, pointInPolygon, polygonArea } from './geometry'
+import { bounds, centroid, dist, formatArea, formatLength, labelPoint, pointInPolygon, polygonArea } from './geometry'
 import type { Floor, Vec2 } from './model'
 
 /**
@@ -129,13 +129,14 @@ export function planSheet(floor: Floor, opts: PlanSheetOptions): { svg: string; 
 
   // Raumnamen und Flächen
   for (const r of floor.rooms) {
-    const c = centroid(r.polygon)
+    const c = labelPoint(r.polygon)
     out.push(`<text x="${X(c.x)}" y="${Y(c.y) - 3}" font-size="12" font-weight="700" fill="#1e1c19" text-anchor="middle" stroke="#faf7f2" stroke-width="3" paint-order="stroke">${esc(r.name)}</text>`)
     out.push(`<text x="${X(c.x)}" y="${Y(c.y) + 11}" font-size="10" fill="#6f6a63" text-anchor="middle" stroke="#faf7f2" stroke-width="3" paint-order="stroke">${esc(formatArea(polygonArea(r.polygon)))}</text>`)
   }
 
   // Kopf: Titel, Etage, Fläche, Maßstab
-  const total = floor.rooms.reduce((s, r) => s + polygonArea(r.polygon), 0)
+  // Außenbereiche (Garten, Terrasse) zählen nicht zur Wohnfläche
+  const total = floor.rooms.filter((r) => !r.outdoor).reduce((s, r) => s + polygonArea(r.polygon), 0)
   out.push(`<text x="${M}" y="${M + 18}" font-size="20" font-weight="700" fill="#1e1c19">${esc(opts.title)}</text>`)
   out.push(`<text x="${M}" y="${M + 40}" font-size="12" fill="#6f6a63">${esc([floor.name, `${floor.rooms.length} Räume`, `Wohnfläche ${formatArea(total)}`, opts.subtitle].filter(Boolean).join('  ·  '))}</text>`)
   out.push(`<text x="${W - M}" y="${M + 18}" font-size="12" fill="#1e1c19" text-anchor="end">Maßstab 1:${scaleN} (A4 quer)</text>`)

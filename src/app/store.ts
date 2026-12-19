@@ -8,7 +8,7 @@ import { createHome, newId, type Floor, type Home, type Vec2 } from '../core/mod
 import { createSampleHome, isOutdatedSample, refreshSample } from '../core/sample'
 import { prepareImage } from './image'
 import { seedDemoDevices } from './devices'
-import { demoTv, isTvShape } from '../core/devices'
+import { demoDeviceFor } from '../core/devices'
 import { createLocalRepository, createMemoryRepository, type HomeRepository, type HomeSummary } from '../infra/storage'
 
 /** calibrate und underlay sind Hilfswerkzeuge für die Grundriss-Vorlage (aus dem Inspector gestartet) */
@@ -107,8 +107,8 @@ export function placementPoint(floor: Floor, selection: Selection | null): Vec2 
     const r = floor.rooms.find((x) => x.id === selection.id)
     if (r) return centroid(r.polygon)
   }
-  // Sonst im größten Raum, damit nichts mitten in einer Wand landet
-  const largest = [...floor.rooms].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon))[0]
+  // Sonst im größten Innenraum (Garten und Terrasse nur, wenn es nichts anderes gibt), damit nichts mitten in einer Wand landet
+  const largest = [...floor.rooms].sort((a, b) => Number(Boolean(a.outdoor)) - Number(Boolean(b.outdoor)) || polygonArea(b.polygon) - polygonArea(a.polygon))[0]
   if (largest) return centroid(largest.polygon)
   const b = bounds(floor.walls.flatMap((w) => [w.a, w.b]))
   if (!b) return { x: 2, y: 2 }
@@ -270,7 +270,7 @@ export const useStore = create<State>((set, get) => {
       const id = newId()
       const position = placementPoint(floor, selection)
       // Fernseher kommen gleich als steuerbares (Demo-)Gerät
-      get().dispatch(addFurniture(floor.id, { name: item.name, shape: item.shape, size: { ...item.size }, position, rotation: 0, note: '', ...(isTvShape(item.shape) ? { device: demoTv(id) } : {}) }, id))
+      get().dispatch(addFurniture(floor.id, { name: item.name, shape: item.shape, size: { ...item.size }, position, rotation: 0, note: '', ...(demoDeviceFor(item.shape, id) ? { device: demoDeviceFor(item.shape, id) } : {}) }, id))
       set({ selection: { kind: 'furniture', id }, tool: 'select' })
     },
     setView(view) {

@@ -17,14 +17,15 @@ describe('Schalter im Plan', () => {
     expect(() => Home.parse(home)).not.toThrow()
     const lights = floor.fixtures.filter((f) => f.kind === 'switch')
     const blinds = floor.fixtures.filter((f) => f.kind === 'blind')
-    expect(lights).toHaveLength(6)
+    // Sechs Räume der Wohnung, Diele, Garten, Pooldeck und Terrasse
+    expect(lights).toHaveLength(10)
     // Jedes Fenster hat seinen eigenen Rollladenschalter
     const windows = floor.openings.filter((o) => o.kind === 'window')
     expect(blinds).toHaveLength(windows.length)
     expect(new Set(blinds.flatMap((b) => b.targets ?? []))).toEqual(new Set(windows.map((w) => w.id)))
     expect(blinds.every((b) => b.targets?.length === 1)).toBe(true)
     // Jeder Lichtschalter gehört zu einem anderen Raum
-    expect(new Set(lights.map((f) => f.roomId)).size).toBe(6)
+    expect(new Set(lights.map((f) => f.roomId)).size).toBe(10)
     const living = floor.rooms.find((r) => r.name === 'Wohnen & Essen')!
     // Wohnzimmer: zwei Fenster oben, eins links, je ein Schalter
     expect(windowsOfRoom(floor, living.id)).toHaveLength(3)
@@ -139,7 +140,7 @@ describe('Gerätezustand', () => {
     expect([...light.values()]).toEqual([0.6])
     expect(light.get(floor.rooms.find((r) => r.name === 'Küche')!.id)).toBe(0.6)
     const shut = shutterClosure(floor, stateOf)
-    expect(shut.size).toBe(7) // alle Fenster der Wohnung
+    expect(shut.size).toBe(9) // alle Fenster im Erdgeschoss
     expect([...shut.values()].every((v) => v === 0.75)).toBe(true)
   })
 })
@@ -156,10 +157,16 @@ describe('Fernseher', () => {
   })
 
   it('Beispielwohnung hat einen steuerbaren Fernseher im Wohnzimmer', () => {
-    const tvs = createSampleHome().floors[0].furniture.filter((f) => isTvShape(f.shape))
+    const tvs = createSampleHome().floors[0].furniture.filter((f) => isTvShape(f.shape) && f.shape !== 'monitor')
     expect(tvs).toHaveLength(1)
     expect(tvs[0].device).toMatchObject({ provider: 'demo' })
     expect(tvs[0].device!.ref).toMatch(/^media_player\./)
+  })
+
+  it('Bildschirm im Arbeitszimmer lässt sich ein- und ausschalten', () => {
+    const pcs = createSampleHome().floors[0].furniture.filter((f) => f.shape === 'monitor')
+    expect(pcs).toHaveLength(1)
+    expect(pcs[0].device!.ref).toMatch(/^media_player\./)
   })
 
   it('migriert Häuser aus Schema 3', () => {
@@ -231,13 +238,16 @@ describe('Hauszentrale', () => {
   it('listet alle Geräte nach Raum, ohne Hauspanel', () => {
     const home = createSampleHome()
     const floors = hubFloors(home)
-    expect(floors).toHaveLength(1)
+    // Erdgeschoss, Obergeschoss und Dachterrasse
+    expect(floors).toHaveLength(3)
     const living = floors[0].rooms.find((r) => r.name === 'Wohnen & Essen')!
     // Licht, 3 Rollläden, 2 Heizkörper, Klimaanlage, 2 Steckdosen, Fernseher
     expect(living.devices.map((d) => d.kind)).toEqual(['light', 'cover', 'cover', 'cover', 'heater', 'heater', 'ac', 'outlet', 'outlet', 'media', 'smoke'])
     const all = floors[0].rooms.flatMap((r) => r.devices)
     expect(all.some((d) => 'kind' in d.item && d.item.kind === 'panel')).toBe(false)
-    expect(devicesOfKind(home, ['light'])).toHaveLength(6)
-    expect(devicesOfKind(home, ['cover'])).toHaveLength(7)
+    // 10 im Erdgeschoss, 6 oben, 2 auf dem Dach
+    expect(devicesOfKind(home, ['light'])).toHaveLength(18)
+    // 9 Rollläden unten, 2 oben und die Poolabdeckung
+    expect(devicesOfKind(home, ['cover'])).toHaveLength(12)
   })
 })
